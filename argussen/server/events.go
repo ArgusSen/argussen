@@ -129,7 +129,7 @@ func (m *EventManager) Feed(cam *Camera, f *Frame, moving bool, zones []string) 
 		}
 		if !s.aiBusy && f.At.Sub(s.lastAI) >= time.Duration(m.cfg.Motion.AIInterval*float64(time.Second)) {
 			s.aiBusy, s.lastAI = true, f.At
-			go m.analyze(cam, f)
+			go m.analyze(cam, f.clone()) // a copy: runSub reuses the frame buffer while the AI works
 		}
 	} else if s.active {
 		s.active = false
@@ -153,7 +153,18 @@ func (m *EventManager) analyze(cam *Camera, f *Frame) {
 	if len(labels) > 0 && m.cfg.BlueOnyx != "" && !m.settings.EventsOff(cam.ID) { // no objects / home mode = no events
 		jpg, err = frameJPEG(f, 85)
 		if err == nil {
-			boxes, err = detect(m.cfg.BlueOnyx, jpg, labels, float64(cs.MinConfidence)/100)
+			minConf := float64(cs.MinConfidence) / 100
+			switch {
+			case m.cfg.AINight != "" && isNight(f) && m.cfg.AINightBoth: // night: both models, what either finds
+				boxes, err = detectBoth(m.cfg.BlueOnyx, m.cfg.AINight, jpg, labels, minConf)
+			case m.cfg.AINight != "" && isNight(f): // night: the night model
+				boxes, err = detect(m.cfg.AINight, jpg, labels, minConf)
+				for i := range boxes {
+					boxes[i].Src = "night"
+				}
+			default:
+				boxes, err = detect(m.cfg.BlueOnyx, jpg, labels, minConf)
+			}
 		}
 	}
 	m.mu.Lock()
@@ -250,7 +261,11 @@ func (m *EventManager) analyze(cam *Camera, f *Frame) {
 	if isNew {
 		var detected []string
 		for _, b := range fresh {
-			detected = append(detected, fmt.Sprintf("%s:%.0f%% [%d,%d %d,%d]", b.Label, b.Conf*100, b.X1, b.Y1, b.X2, b.Y2))
+			d := fmt.Sprintf("%s:%.0f%% [%d,%d %d,%d]", b.Label, b.Conf*100, b.X1, b.Y1, b.X2, b.Y2)
+			if b.Src != "" {
+				d += " (" + b.Src + ")" // which model found it (night with two models)
+			}
+			detected = append(detected, d)
 		}
 		log.Printf("%s: event %d confirmed by AI: %s", cam.ID, e.ID, strings.Join(detected, " "))
 	}

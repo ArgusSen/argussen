@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"image"
+	"image/jpeg"
 	"sync"
 	"testing"
 	"time"
@@ -44,13 +47,76 @@ func TestSnapshotCache(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			r.mu.Lock()
+			r.frameMu.Lock()
 			r.last = testFrame(time.Now())
-			r.mu.Unlock()
+			r.frameMu.Unlock()
 			if jpg, err := r.Snapshot(); err != nil || len(jpg) == 0 {
 				t.Error("snapshot failed", err)
 			}
 		}(i)
 	}
+	wg.Wait()
+}
+
+// runSub fills two frame buffers in turn. A still image must never be made from a buffer while it is being filled:
+// every frame here is one flat grey, so a half-overwritten frame would show up as two greys in the JPEG.
+func TestSnapshotWhileBuffersAreReused(t *testing.T) {
+	const w, h = 640, 480 // big enough for filling and encoding to overlap
+	r := &CamRunner{}
+	bufs := [2][]byte{make([]byte, w*h*3/2), make([]byte, w*h*3/2)}
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { // the decoder (as in runSub)
+		defer wg.Done()
+		for n := 0; ; n++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			buf := bufs[n%2]
+			v := byte(16 + (n*37)%200) // a new grey every frame, also when the same buffer is filled again
+			for i := 0; i < w*h; i++ {
+				buf[i] = v
+			}
+			for i := w * h; i < len(buf); i++ {
+				buf[i] = 128
+			}
+			f := &Frame{W: w, H: h, YUV: buf, At: time.Now().Add(time.Duration(n) * 2 * time.Second)} // never from the cache
+			r.frameMu.Lock()
+			r.last = f
+			r.frameMu.Unlock()
+		}
+	}()
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for k := 0; k < 4; k++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for time.Now().Before(deadline) {
+				jpg, err := r.Snapshot()
+				if err != nil || jpg == nil {
+					continue
+				}
+				img, err := jpeg.Decode(bytes.NewReader(jpg))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				yc := img.(*image.YCbCr)
+				lo, hi := byte(255), byte(0)
+				for _, v := range yc.Y {
+					lo, hi = min(lo, v), max(hi, v)
+				}
+				if hi-lo > 8 {
+					t.Errorf("a still image mixed two frames (grey %d–%d)", lo, hi)
+					return
+				}
+			}
+		}()
+	}
+	time.Sleep(510 * time.Millisecond)
+	close(stop)
 	wg.Wait()
 }

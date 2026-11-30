@@ -248,7 +248,7 @@
 246|rtsp only
 247|Person
 248|Car
-249|Van
+249|Van/truck
 250|Bicycle
 251|All
 252|Overview

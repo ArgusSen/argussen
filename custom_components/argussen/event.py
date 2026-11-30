@@ -1,4 +1,4 @@
-"""Event entities: one per camera, fired when a person, car, van, bicycle (or motion) is found."""
+"""Event entities: one per camera, fired when a person, car, van/truck, bicycle (or motion) is found."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ class CamEvent(ArgusSenCamEntity, EventEntity):
 
 
 class ZoneEvent(ArgusSenCamEntity, EventEntity):
-    """Fired when a person, car, van, bicycle (or motion) comes into a zone."""
+    """Fired when a person, car, van/truck, bicycle (or motion) comes into a zone."""
 
     _attr_device_class = EventDeviceClass.MOTION
     _attr_event_types = list(EVENT_TYPES)

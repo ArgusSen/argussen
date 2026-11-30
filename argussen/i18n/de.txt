@@ -247,7 +247,7 @@
 246|Nur rtsp
 247|Person
 248|Auto
-249|Transporter
+249|Transporter/Lkw
 250|Fahrrad
 251|Alle
 252|Übersicht

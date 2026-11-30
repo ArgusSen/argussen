@@ -6,8 +6,10 @@ The built-in AI is [Blue Onyx](https://github.com/xnorpx/blue-onyx) (MIT) runnin
 CodeProject.AI-compatible API (`POST /v1/vision/detection`).
 
 No model is included in the app. On first start the chosen model (`rf-detr-n` or `rt-detrv2-s`)
-is downloaded from Hugging Face to `/data/models` and excluded from backups. `run.sh` pins each
-model to a fixed Hugging Face revision and checks its SHA-256, so a changed upload is never used.
+is downloaded from Hugging Face to `/data/models` and excluded from backups. `models.sh` pins each
+model to a fixed Hugging Face revision and checks its SHA-256, so a changed upload is never used, and
+links the checked file next to the `blue_onyx` program – where Blue Onyx looks for it – so Blue Onyx uses
+exactly that file and does not download its own copy.
 
 ## Building
 
@@ -17,7 +19,9 @@ The app's `Dockerfile` builds the AI in its own stage, for amd64 and aarch64 ali
    (`manylinux_2_28`), and the wheel is checked with SHA-256 before it is used.
 2. Blue Onyx is cloned at a fixed commit (v0.8.0), patched with
    [`blue-onyx-localhost.patch`](blue-onyx-localhost.patch) so it only listens on `127.0.0.1` (not on Home
-   Assistant's internal app network), and built with `cargo build --locked --release`.
+   Assistant's internal app network) and [`blue-onyx-no-spinning.patch`](blue-onyx-no-spinning.patch) so ONNX
+   Runtime's threads sleep between pictures instead of busy-waiting (at one picture a second this used about
+   2½ times the CPU of the detection itself), and built with `cargo build --locked --release`.
 3. The licenses of Blue Onyx, ONNX Runtime and all Rust crates used by Blue Onyx are copied into the image
    (`/opt/argus/ai`).
 

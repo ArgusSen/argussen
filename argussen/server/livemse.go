@@ -147,9 +147,29 @@ func feedMSE(r io.Reader, h *mseHub) {
 	h.reset()
 	br := bufio.NewReaderSize(r, 256<<10)
 	var init bytes.Buffer
-	var moof []byte
+	var moof, moofBuf []byte
 	for {
-		typ, box, err := readBox(br)
+		typ, size, head, err := readBoxHeader(br)
+		if err == nil && typ == "mdat" && moof != nil {
+			// moof + mdat straight into one buffer: one allocation per frame and no extra copy (before: the mdat on
+			// its own and then both again together)
+			frag := make([]byte, len(moof)+int(size))
+			n := copy(frag, moof)
+			n += copy(frag[n:], head)
+			if _, err = io.ReadFull(br, frag[n:]); err == nil {
+				h.add(mseFrag{data: frag, key: moofKey(moof)})
+				moof = nil
+				continue
+			}
+		}
+		var box []byte
+		if err == nil {
+			if typ == "moof" { // only kept until its mdat has been read, so its buffer is reused
+				box, err = readBoxBody(br, size, head, &moofBuf)
+			} else {
+				box, err = readBoxBody(br, size, head, nil)
+			}
+		}
 		if err != nil {
 			io.Copy(io.Discard, br) // ffmpeg must never wait for us
 			return
@@ -163,42 +183,59 @@ func feedMSE(r io.Reader, h *mseHub) {
 			h.setInit(append([]byte(nil), init.Bytes()...))
 		case "moof":
 			moof = box
-		case "mdat":
-			if moof != nil {
-				f := mseFrag{data: append(moof, box...), key: moofKey(moof)}
-				moof = nil
-				h.add(f)
-			}
-		}
+		} // an mdat without a moof before it is skipped
 	}
 }
 
 // readBox reads one top-level MP4 box (header included).
 func readBox(r io.Reader) (string, []byte, error) {
-	var hdr [8]byte
-	if _, err := io.ReadFull(r, hdr[:]); err != nil {
+	typ, size, head, err := readBoxHeader(r)
+	if err != nil {
 		return "", nil, err
 	}
-	size := uint64(binary.BigEndian.Uint32(hdr[:4]))
-	typ := string(hdr[4:8])
-	head := hdr[:]
+	b, err := readBoxBody(r, size, head, nil)
+	return typ, b, err
+}
+
+// readBoxHeader reads the type and size of the next box; head is its header as read (8 or 16 bytes).
+func readBoxHeader(r io.Reader) (typ string, size uint64, head []byte, err error) {
+	var hdr [16]byte
+	if _, err := io.ReadFull(r, hdr[:8]); err != nil {
+		return "", 0, nil, err
+	}
+	size = uint64(binary.BigEndian.Uint32(hdr[:4]))
+	typ = string(hdr[4:8])
+	head = hdr[:8]
 	if size == 1 {
-		var ext [8]byte
-		if _, err := io.ReadFull(r, ext[:]); err != nil {
-			return "", nil, err
+		if _, err := io.ReadFull(r, hdr[8:16]); err != nil {
+			return "", 0, nil, err
 		}
-		size = binary.BigEndian.Uint64(ext[:])
-		head = append(append([]byte{}, hdr[:]...), ext[:]...)
+		size = binary.BigEndian.Uint64(hdr[8:16])
+		head = hdr[:16]
 	}
 	if size < uint64(len(head)) || size > 64<<20 {
-		return "", nil, fmt.Errorf("mp4: bad box %q (%d bytes)", typ, size)
+		return "", 0, nil, fmt.Errorf("mp4: bad box %q (%d bytes)", typ, size)
 	}
-	b := make([]byte, size)
+	return typ, size, head, nil
+}
+
+// readBoxBody reads the rest of a box after readBoxHeader and returns the whole box. With reuse the box lies in that
+// buffer (valid until it is used again).
+func readBoxBody(r io.Reader, size uint64, head []byte, reuse *[]byte) ([]byte, error) {
+	var b []byte
+	if reuse != nil {
+		if uint64(cap(*reuse)) < size {
+			*reuse = make([]byte, size)
+		}
+		b = (*reuse)[:size]
+	} else {
+		b = make([]byte, size)
+	}
 	copy(b, head)
 	if _, err := io.ReadFull(r, b[len(head):]); err != nil {
-		return "", nil, err
+		return nil, err
 	}
-	return typ, b, nil
+	return b, nil
 }
 
 // children: the boxes inside a box's payload.

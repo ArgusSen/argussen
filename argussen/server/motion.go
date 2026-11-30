@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"encoding/binary"
+	"time"
+)
 
 // MotionDetector compares small blocks (8×8 pixels) with a slowly updated background.
 // Blocks that change almost all the time (a timestamp in the image, leaves in the wind) are masked automatically.
@@ -13,6 +16,7 @@ type MotionDetector struct {
 	params   func() (threshold, minArea float64) // read for every frame so settings take effect immediately
 	ignore   func() []bool                       // blocks in areas to ignore (zones.go) – nil or a nil slice = none
 	moved    []bool                              // the blocks that changed in the latest frame (for the zones)
+	cur      []float32                           // the block means of the latest frame (reused for every frame)
 	inited   int
 	hits     int
 	lastMove time.Time
@@ -23,27 +27,39 @@ const blk = 8
 func newMotionDetector(w, h int, cfg MotionConfig, params func() (float64, float64)) *MotionDetector {
 	bw, bh := w/blk, h/blk
 	return &MotionDetector{cfg: cfg, params: params, w: w, h: h, bw: bw, bh: bh,
-		bg: make([]float32, bw*bh), freq: make([]float32, bw*bh), moved: make([]bool, bw*bh)}
+		bg: make([]float32, bw*bh), freq: make([]float32, bw*bh), moved: make([]bool, bw*bh),
+		cur: make([]float32, bw*bh)}
 }
 
 // Moved: the blocks that changed in the latest frame (valid until the next Feed).
 func (m *MotionDetector) Moved() []bool { return m.moved }
 
 // Feed takes the Y plane and answers whether there is motion (with a hold time of HoldSec).
-func (m *MotionDetector) Feed(y []byte) bool {
-	cur := make([]float32, m.bw*m.bh)
+// blockMeans: the mean brightness of every 8×8 block. Eight pixels are added at a time (as four pairs in one 64-bit
+// number) – exactly the same sums as adding them one by one, about six times faster. A row of eight pixels gives at
+// most 2×255 per 16-bit lane, eight rows at most 4080, so the lanes never overflow.
+func (m *MotionDetector) blockMeans(y []byte) []float32 {
+	const lo = 0x00ff00ff00ff00ff
+	le := binary.LittleEndian
+	w := m.w
+	y = y[:m.bh*blk*w] // one bounds check here instead of one per row
 	for by := 0; by < m.bh; by++ {
-		for bx := 0; bx < m.bw; bx++ {
-			sum := 0
-			for yy := 0; yy < blk; yy++ {
-				row := (by*blk+yy)*m.w + bx*blk
-				for xx := 0; xx < blk; xx++ {
-					sum += int(y[row+xx])
-				}
-			}
-			cur[by*m.bw+bx] = float32(sum) / (blk * blk)
+		out := m.cur[by*m.bw : (by+1)*m.bw]
+		top := by * blk * w
+		for bx := range out {
+			p := top + bx*blk
+			r0, r1, r2, r3 := le.Uint64(y[p:]), le.Uint64(y[p+w:]), le.Uint64(y[p+2*w:]), le.Uint64(y[p+3*w:])
+			r4, r5, r6, r7 := le.Uint64(y[p+4*w:]), le.Uint64(y[p+5*w:]), le.Uint64(y[p+6*w:]), le.Uint64(y[p+7*w:])
+			a := r0&lo + (r0>>8)&lo + r1&lo + (r1>>8)&lo + r2&lo + (r2>>8)&lo + r3&lo + (r3>>8)&lo +
+				r4&lo + (r4>>8)&lo + r5&lo + (r5>>8)&lo + r6&lo + (r6>>8)&lo + r7&lo + (r7>>8)&lo
+			out[bx] = float32((a*0x0001000100010001)>>48) / (blk * blk) // the four lanes added together
 		}
 	}
+	return m.cur
+}
+
+func (m *MotionDetector) Feed(y []byte) bool {
+	cur := m.blockMeans(y)
 	now := time.Now()
 	thr, minArea := m.cfg.Threshold, m.cfg.MinArea
 	if m.params != nil {

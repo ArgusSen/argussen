@@ -1,7 +1,7 @@
 blueprint:
   name: "ArgusSen – notify when something is detected"
   description: >-
-    Sends a message with the camera picture to a phone when ArgusSen detects a person, car, van, bicycle or motion on a camera – optionally only in one zone.
+    Sends a message with the camera picture to a phone when ArgusSen detects a person, car, van/truck, bicycle or motion on a camera – optionally only in one zone.
   domain: automation
   author: ArgusSen
   source_url: https://github.com/ArgusSen/argussen/blob/main/blueprints/automation/argussen/notify.yaml
@@ -24,7 +24,7 @@ blueprint:
               value: person
             - label: "Car"
               value: car
-            - label: "Van"
+            - label: "Van/truck"
               value: van
             - label: "Bicycle"
               value: bicycle
@@ -67,7 +67,7 @@ variables:
   names:
     person: "Person"
     car: "Car"
-    van: "Van"
+    van: "Van/truck"
     bicycle: "Bicycle"
     motion: "Motion"
 triggers:

@@ -2,8 +2,16 @@
   "config": {
     "step": {
       "user": {
+        "title": "ArgusSen",
+        "description": "Wie läuft dein ArgusSen?",
+        "menu_options": {
+          "install_app": "Als App in diesem Home Assistant (empfohlen)",
+          "server": "Auf einem separaten Server"
+        }
+      },
+      "server": {
         "title": "ArgusSen-Server",
-        "description": "Für ein ArgusSen auf einem eigenen Server. Die ArgusSen-App für Home Assistant wird automatisch eingerichtet.",
+        "description": "Adresse und ein ArgusSen-Benutzer eines ArgusSen auf einem separaten Server. (Die ArgusSen-App in Home Assistant braucht beides nicht – sie richtet sich selbst ein.)",
         "data": {
           "url": "Adresse",
           "username": "Benutzername",
@@ -34,7 +42,10 @@
     "abort": {
       "already_configured": "Dieses ArgusSen ist bereits eingerichtet",
       "cannot_connect": "ArgusSen antwortet nicht",
-      "reauth_successful": "Erneut angemeldet"
+      "reauth_successful": "Erneut angemeldet",
+      "app_not_running": "Die ArgusSen-App ist installiert, läuft aber nicht. Starte sie unter **Einstellungen → Apps → ArgusSen** – dann erscheint sie von selbst unter **Entdeckt** auf dieser Seite (**Hinzufügen** drücken).",
+      "app_starting": "Die ArgusSen-App startet gerade. Warte eine Minute – dann erscheint sie unter **Entdeckt** auf dieser Seite (**Hinzufügen** drücken). Falls nicht, starte die App einmal neu.",
+      "install_app": "Installiere die ArgusSen-App – sie richtet sich selbst ein, ohne Adresse und Passwort:\n\n1. [ArgusSen-Repository hinzufügen]({url}) (oder **Einstellungen → Apps → App-Store → ⋮ → Repositories**: `https://github.com/ArgusSen/argussen`).\n2. **ArgusSen** installieren, **In der Seitenleiste anzeigen** einschalten und starten.\n3. Home Assistant neu starten, wenn danach gefragt wird.\n4. Dann erscheint **ArgusSen** unter **Entdeckt** auf dieser Seite – **Hinzufügen** drücken."
     }
   },
   "entity": {
@@ -52,7 +63,7 @@
         "name": "Auto"
       },
       "van": {
-        "name": "Transporter"
+        "name": "Transporter/Lkw"
       },
       "bicycle": {
         "name": "Fahrrad"
@@ -80,7 +91,7 @@
             "state": {
               "person": "Person",
               "car": "Auto",
-              "van": "Transporter",
+              "van": "Transporter/Lkw",
               "bicycle": "Fahrrad",
               "motion": "Bewegung"
             }
@@ -94,7 +105,7 @@
             "state": {
               "person": "Person",
               "car": "Auto",
-              "van": "Transporter",
+              "van": "Transporter/Lkw",
               "bicycle": "Fahrrad",
               "motion": "Bewegung"
             }
@@ -176,7 +187,7 @@
     "trigger_type": {
       "person": "Person erkannt",
       "car": "Auto erkannt",
-      "van": "Transporter erkannt",
+      "van": "Transporter/Lkw erkannt",
       "bicycle": "Fahrrad erkannt",
       "motion": "Bewegung erkannt",
       "zone_person": "Person kam in {subtype}",

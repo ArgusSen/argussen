@@ -2,8 +2,16 @@
   "config": {
     "step": {
       "user": {
+        "title": "ArgusSen",
+        "description": "How is your ArgusSen running?",
+        "menu_options": {
+          "install_app": "As an app in this Home Assistant (recommended)",
+          "server": "On a separate server"
+        }
+      },
+      "server": {
         "title": "ArgusSen server",
-        "description": "Use this for an ArgusSen running on a separate server. The ArgusSen app for Home Assistant is set up by itself.",
+        "description": "The address and an ArgusSen user of an ArgusSen running on a separate server. (The ArgusSen app in Home Assistant needs neither – it sets itself up.)",
         "data": {
           "url": "Address",
           "username": "Username",
@@ -34,7 +42,10 @@
     "abort": {
       "already_configured": "This ArgusSen is already set up",
       "cannot_connect": "ArgusSen is not answering",
-      "reauth_successful": "Logged in again"
+      "reauth_successful": "Logged in again",
+      "app_not_running": "The ArgusSen app is installed but not running. Start it under **Settings → Apps → ArgusSen** – it then appears under **Discovered** on this page by itself (press **Add**).",
+      "app_starting": "The ArgusSen app is starting. Wait a minute – it then appears under **Discovered** on this page (press **Add**). If it does not, restart the app once.",
+      "install_app": "Install the ArgusSen app – it sets itself up, no address or password needed:\n\n1. [Add the ArgusSen repository]({url}) (or **Settings → Apps → App store → ⋮ → Repositories**: `https://github.com/ArgusSen/argussen`).\n2. Install **ArgusSen**, turn on **Show in sidebar** and start it.\n3. Restart Home Assistant when it asks you to.\n4. **ArgusSen** then appears under **Discovered** on this page – press **Add**."
     }
   },
   "entity": {
@@ -52,7 +63,7 @@
         "name": "Car"
       },
       "van": {
-        "name": "Van"
+        "name": "Van/truck"
       },
       "bicycle": {
         "name": "Bicycle"
@@ -80,7 +91,7 @@
             "state": {
               "person": "Person",
               "car": "Car",
-              "van": "Van",
+              "van": "Van/truck",
               "bicycle": "Bicycle",
               "motion": "Motion"
             }
@@ -94,7 +105,7 @@
             "state": {
               "person": "Person",
               "car": "Car",
-              "van": "Van",
+              "van": "Van/truck",
               "bicycle": "Bicycle",
               "motion": "Motion"
             }
@@ -176,7 +187,7 @@
     "trigger_type": {
       "person": "Person detected",
       "car": "Car detected",
-      "van": "Van detected",
+      "van": "Van/truck detected",
       "bicycle": "Bicycle detected",
       "motion": "Motion detected",
       "zone_person": "Person came into {subtype}",

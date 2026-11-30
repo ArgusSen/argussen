@@ -4,7 +4,9 @@
 const NATIVE = window.ArgusApp || null;
 // Default server for the phone app: set by standard.js, which only exists in the Android build (not in the shared code).
 const STD_SERVER = window.ARGUS_STD_SERVER || '';
-const LABELS = ['Person', 'Car', 'Van', 'Bicycle', 'Motion'];
+const LABELS = ['Person', 'Car', 'Van', 'Bicycle', 'Motion'];   // filter values (in lower case = the event's label)
+const LABEL_TEXT = { Van: 'Van/truck' };   // shown names that differ from the value (the AI cannot tell a van from a truck)
+const labelText = (n) => tr(LABEL_TEXT[n] || n);
 const DAY_MS = 86400000;
 
 // ---------- storage ----------
@@ -32,7 +34,7 @@ function tr(s, v) {
   const o = (window.TRANSLATIONS && TRANSLATIONS[LANG] && TRANSLATIONS[LANG][s]) || s;
   return v ? o.replace(/\{(\w+)\}/g, (_, k) => (v[k] === undefined ? '' : v[k])) : o;
 }
-const labelName = (l) => tr(cap(l));   // AI object (person, car …) in the selected language
+const labelName = (l) => labelText(cap(l));   // AI object (person, car …) in the selected language
 
 // In the browser (PC version on the home network) the server is the address the page came from.
 const WEB = location.protocol === 'http:' || location.protocol === 'https:';
@@ -622,7 +624,7 @@ SCREENS.events = (root, p, ctx) => {
   // ---- drawing ----
   const drawChips = () => chips.replaceChildren(...['All', ...LABELS, 'Protected'].map((n) =>
     el('button', { type: 'button', class: 'chip' + (st.filter === n ? ' selected' : ''), 'aria-pressed': st.filter === n ? 'true' : 'false',
-      onclick: () => { const reloadNeeded = (n === 'Protected') !== (st.filter === 'Protected'); st.filter = n; keep(); drawChips(); if (reloadNeeded) reload(); else draw(); } }, tr(n))));
+      onclick: () => { const reloadNeeded = (n === 'Protected') !== (st.filter === 'Protected'); st.filter = n; keep(); drawChips(); if (reloadNeeded) reload(); else draw(); } }, labelText(n))));
   const matches = (e) => {
     const q = st.search.trim().toLowerCase();
     return (st.filter === 'All' || st.filter === 'Protected' || (e.labels || []).includes(st.filter.toLowerCase()))
@@ -710,7 +712,23 @@ SCREENS.events = (root, p, ctx) => {
 };
 
 // ---------- video ----------
-// Player using hls.js; the login token is sent with every request.
+// The pieces of an HLS playlist with their place in the video and their wall-clock time (like hls.js' fragments).
+function playlistFrags(text) {
+  const frags = [];
+  let start = 0, pdt = null;
+  for (const line of text.split('\n')) {
+    if (line.startsWith('#EXT-X-PROGRAM-DATE-TIME:')) pdt = Date.parse(line.slice(25).trim());
+    else if (line.startsWith('#EXTINF:')) {
+      const duration = parseFloat(line.slice(8)) || 0;
+      frags.push({ start, duration, programDateTime: Number.isFinite(pdt) ? pdt : null });
+      start += duration; pdt = null;
+    }
+  }
+  return frags;
+}
+
+// Player using hls.js; the login token is sent with every request. Where hls.js cannot work (no MediaSource, e.g.
+// Home Assistant's Mac app), the device's own HLS player is used.
 function newPlayer(c, ctx) {
   const video = el('video', { style: rot(c), playsinline: true, muted: true, autoplay: true, poster: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' });
   video.muted = true;
@@ -729,6 +747,7 @@ function newPlayer(c, ctx) {
     if (A.mse) { A.mse.abort(); A.mse = null; video.playbackRate = 1; }
     if (hls) { hls.destroy(); hls = null; A.hls = null; }
     A.frags = null; video.removeAttribute('src');
+    if (A.native) { A.native.abort(); A.native = null; video.load(); } // the device's own player stops only on load()
   };
   // Fast live view (server livemse.go): one long response with fragmented MP4, fed to the browser's MediaSource and kept
   // about a quarter of a second behind the newest frame. Answers false (and the caller uses HLS) when the browser or the
@@ -798,11 +817,73 @@ function newPlayer(c, ctx) {
       if (A.mse === ac && !failed) { A.mse = null; if (started && onEnd) onEnd(); else fail(); }
     })().catch(() => { if (A.mse === ac || !started) fail(); });
   });
+  const noCodecText = () => tr('This browser cannot show this video (the camera probably sends H.265). Choose H.264 in the camera, or use a browser that supports H.265.');
+  // The device's own HLS player (Safari's, also in Home Assistant's Mac app, which has no MediaSource). It cannot send
+  // the Authorization header, so a login token goes in the address (as for Home Assistant's video component); through
+  // Home Assistant (ingress) there is no token – the ingress session cookie is enough. The playlist is read first: it
+  // tells whether there is anything to play, and its times give the clock and the place to start.
+  A.playNative = (url, live, at) => new Promise((ok) => {
+    const me = new AbortController();
+    A.native = me;
+    const alive = () => A.native === me;
+    const on = (type, fn) => video.addEventListener(type, (e) => { if (alive()) fn(e); }, { signal: me.signal });
+    const src = S.server + url + (S.token ? (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(S.token) : '');
+    let answered = false, played = false, everPlayed = false, errors = 0, pos = 0;
+    const answer = (v) => { if (!answered) { answered = true; ok(v); } };
+    const retry = (ms) => setTimeout(() => { if (alive()) load(); }, ms);
+    const waiting = () => A.notice(c.optional && !camById(c.id).online ? tr('The camera is switched off') : tr('Waiting for the camera …'));
+    const load = async () => {
+      let r = null;
+      try { r = await fetch(S.server + url, { headers: S.token ? { Authorization: 'Bearer ' + S.token } : {}, cache: 'no-store' }); } catch (e) { /* below */ }
+      if (!alive()) return;
+      if (!r || !r.ok) {
+        if (live) { waiting(); retry(3000); }
+        else if (!r) { A.notice(tr('Connection trouble – retrying …')); retry(2000); }
+        else if (r.status === 404) { A.fail = 'missing'; A.notice(tr('No recording here')); answer(false); }
+        else { A.fail = 'error'; A.notice(tr('The video could not be played')); answer(false); }
+        return;
+      }
+      const text = await r.text();
+      if (!alive()) return;
+      if (live && text.includes('#EXT-X-ENDLIST')) { waiting(); retry(3000); return; } // the camera dropped out: the old pieces are not live
+      if (!live) {
+        const frags = playlistFrags(text);
+        A.frags = frags;
+        pos = 0;
+        if (at) for (const f of frags) if (f.programDateTime && f.programDateTime <= at) pos = f.start + (at - f.programDateTime) / 1000;
+      }
+      video.src = src;
+      video.play().catch(() => {});
+    };
+    on('loadedmetadata', () => { if (pos) video.currentTime = pos; pos = 0; answer(true); });
+    on('playing', () => { played = everPlayed = true; errors = 0; A.notice(''); });
+    on('ended', () => { if (live) { played = false; waiting(); retry(2000); } }); // a live stream ends when the camera drops out
+    on('error', () => {
+      if (live && everPlayed) { played = false; waiting(); retry(3000); return; } // it played before: the camera reconnects
+      if (++errors < 3) { retry(3000); return; }
+      A.fail = 'codec'; A.notice(noCodecText()); answer(false); // never played on this device
+    });
+    if (live) { // when the camera drops out, the player may just stand still without an error – start it again
+      let lastT = -1, since = Date.now();
+      const dog = setInterval(() => {
+        if (!alive()) { clearInterval(dog); return; }
+        if (document.hidden || video.paused || video.currentTime !== lastT) { lastT = video.currentTime; since = Date.now(); return; }
+        if (played && Date.now() - since > 8000) { played = false; since = Date.now(); waiting(); video.removeAttribute('src'); video.load(); load(); }
+      }, 2000);
+      me.signal.addEventListener('abort', () => clearInterval(dog));
+    }
+    load();
+  });
   // play(url, live, at): at = wall-clock time (ms) to start at (recordings only)
+  // Answers false when nothing can be shown; A.fail then says why: missing (not stored), codec, unsupported or error.
   A.play = (url, live, at) => new Promise((ok) => {
     A.stop();
+    A.fail = '';
     A.notice(tr('Loading video …'));
-    if (!window.Hls || !Hls.isSupported()) { A.notice(tr('This device cannot play the video')); ok(false); return; }
+    if (!window.Hls || !Hls.isSupported()) {
+      if (video.canPlayType('application/vnd.apple.mpegurl')) { A.playNative(url, live, at).then(ok); return; }
+      A.fail = 'unsupported'; A.notice(tr('This device cannot play the video')); ok(false); return;
+    }
     hls = new Hls(Object.assign({
       xhrSetup: (xhr) => xhr.setRequestHeader('Authorization', 'Bearer ' + S.token),
       enableWorker: true, backBufferLength: 30,
@@ -821,15 +902,15 @@ function newPlayer(c, ctx) {
     });
     hls.on(Hls.Events.FRAG_BUFFERED, () => { A.notice(''); });
     let mediaErrors = 0;
-    const noCodec = () => { A.notice(tr('This browser cannot show this video (the camera probably sends H.265). Choose H.264 in the camera, or use a browser that supports H.265.')); ok(false); };
+    const noCodec = () => { A.fail = 'codec'; A.notice(noCodecText()); ok(false); };
     hls.on(Hls.Events.ERROR, (ev, d) => {
       if (/codec/i.test(d.details || '') || (d.error && /codec|not supported/i.test(d.error.message || ''))) { if (hls) hls.destroy(); hls = null; A.hls = null; noCodec(); return; }
       if (!d.fatal) return;
-      if (d.response && d.response.code === 404 && !live) { A.notice(tr('No recording here')); ok(false); return; }
+      if (d.response && d.response.code === 404 && !live) { A.fail = 'missing'; A.notice(tr('No recording here')); ok(false); return; }
       if (live && d.type === Hls.ErrorTypes.NETWORK_ERROR) { A.notice(c.optional && !camById(c.id).online ? tr('The camera is switched off') : tr('Waiting for the camera …')); setTimeout(() => { if (hls) { hls.loadSource(S.server + url); } }, 3000); return; }
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR) { A.notice(tr('Connection trouble – retrying …')); setTimeout(() => hls && hls.startLoad(), 2000); }
       else if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { if (++mediaErrors > 2) noCodec(); else hls.recoverMediaError(); }
-      else { A.notice(tr('The video could not be played')); ok(false); }
+      else { A.fail = 'error'; A.notice(tr('The video could not be played')); ok(false); }
     });
     hls.on(Hls.Events.MANIFEST_PARSED, () => { video.play().catch(() => {}); ok(true); });
     hls.loadSource(S.server + url);
@@ -839,14 +920,14 @@ function newPlayer(c, ctx) {
   // Recordings: computed from the playlist's times (hls.js' playingDate drifts over many minute changes).
   A.frags = null;
   A.at = () => {
-    if (!hls) return null;
+    if (!hls && !A.native) return null;
     const ct = video.currentTime;
     if (A.frags && A.frags.length) {
       let f = A.frags[0];
       for (const x of A.frags) { if (x.start <= ct) f = x; else break; }
       if (f.programDateTime) return f.programDateTime + (ct - f.start) * 1000;
     }
-    return hls.playingDate ? hls.playingDate.getTime() : null;
+    return hls && hls.playingDate ? hls.playingDate.getTime() : null;
   };
   // the box the video actually fills (object-fit: contain)
   A.rect = () => {
@@ -1412,7 +1493,7 @@ SCREENS.playback = async (root, p, ctx) => {
     const t = A.at() || from;
     let ok = await A.play('/api/play/' + c.id + '/' + (st.hd ? 'main' : 'sub') + '?from=' + from + '&to=' + until, false, t);
     if (!ok && st.hd) { st.hd = false; sd.classList.add('selected'); hdBtn.classList.remove('selected'); ok = await A.play('/api/play/' + c.id + '/sub?from=' + from + '&to=' + until, false, t); }
-    if (!ok) A.notice(tr('The recording is no longer stored'));
+    if (!ok && A.fail === 'missing') A.notice(tr('The recording is no longer stored')); // otherwise the player's own reason stays
     speedCtl.apply();
   }
   sd.onclick = () => { if (st.hd) { st.hd = false; play(); } };

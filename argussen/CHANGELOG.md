@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.2.2
+Lighter, and video in Home Assistant's Mac app – nothing to do when upgrading, and nothing changes in how ArgusSen works
+or what it finds.
+- **Video in Home Assistant's Mac app** (issue #3): the Mac app has no MediaSource, which both the fast live view and
+  the player for recordings need – so live said "This device cannot play the video" and events "The recording is no
+  longer stored". Where MediaSource is missing, ArgusSen now uses the device's own video player (as Home Assistant's
+  own camera cards do). Events also say the real reason when a video cannot be shown – "no longer stored" only when
+  it is gone.
+- **"Add integration → ArgusSen" finds the app**: on Home Assistant OS it now finds the running ArgusSen app and sets
+  it up with one click – no address or password. If the app is not installed or not running, it says what to do. The
+  address and login are only for ArgusSen on a separate server (before, that form was all you got).
+- **"Van" is now called "Van/truck"**: the AI models cannot tell a van from a truck (both are "truck" to them), so trucks
+  and buses were already counted here – the name now says so (in the app, Home Assistant and the blueprint; entity IDs
+  such as `binary_sensor.…_van` are unchanged).
+- **Uninstalling the app removes its integration entry**: before, ArgusSen stayed under *Devices & services* with
+  "failed to set up, retrying". The entry is now tied to the app, so Home Assistant removes it together with the app;
+  entries left behind earlier are removed by themselves.
+- **The AI model is no longer downloaded at every start**: Blue Onyx looked for the model next to its own program, so
+  at every start of the app it downloaded its own copy from Hugging Face (about 120 MB, without ArgusSen's fixed
+  version and checksum) – and without internet the built-in AI did not start. It now uses ArgusSen's checked file:
+  measured on Home Assistant, a restart downloads nothing (before: 140 MB) and the first start half as much
+  (115 MB instead of 255 MB). Kind to SD cards and slow connections; the old copy is removed.
+- **The built-in AI uses less than half the CPU**: ONNX Runtime's threads kept spinning between pictures (ArgusSen asks
+  about once a second while there is motion). They now sleep in between – measured 816–841 → 313–401 ms of CPU per
+  picture, with the same answers just as fast.
+- **Motion detection is three times faster** per frame (eight pixels are added at a time) with exactly the same result.
+- **Less work for every camera**: frame buffers are reused instead of made anew five times a second per camera, Reolink
+  streams are put together without copying every packet again, and the fast live view reads each frame straight into
+  one buffer. Measured with four cameras: the camera work of the server uses 43 % less CPU and makes 89 % fewer memory
+  allocations (with an overview open all the time: 18 % less CPU – the still images take the same work as before).
+
 ## 1.2.1
 - A camera's new name is shown at once – in the overview, on the Status page and in Home Assistant. Before, the old
   name stayed until ArgusSen was restarted (issue #2).

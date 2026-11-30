@@ -247,7 +247,7 @@
 246|Kun rtsp
 247|Person
 248|Bil
-249|Varebil
+249|Varebil/lastbil
 250|Cykel
 251|Alle
 252|Oversigt

@@ -105,14 +105,16 @@ func (c *Camera) urlFor(stream, proto string) string {
 }
 
 type Config struct {
-	Storage           string            `json:"storage"`    // recording folder (e.g. on a NAS)
-	Data              string            `json:"data"`       // local folder (database)
-	Listen            string            `json:"listen"`     // e.g. ":8080"
-	BlueOnyx          string            `json:"blueonyx"`   // AI server (CodeProject.AI API, e.g. Blue Onyx): http://192.168.1.10:32168 – empty = no AI
-	SubDays           int               `json:"sub_days"`   // 24/7 sub stream
-	MainHours         int               `json:"main_hours"` // full resolution without an event
-	EventDays         int               `json:"event_days"` // events + full resolution around them
-	Labels            map[string]string `json:"labels"`     // AI server label -> shown name
+	Storage           string            `json:"storage"`       // recording folder (e.g. on a NAS)
+	Data              string            `json:"data"`          // local folder (database)
+	Listen            string            `json:"listen"`        // e.g. ":8080"
+	BlueOnyx          string            `json:"blueonyx"`      // AI server (CodeProject.AI API, e.g. Blue Onyx): http://192.168.1.10:32168 – empty = no AI
+	AINight           string            `json:"ai_night"`      // AI server with a model for the night (infrared pictures) – empty = the same as blueonyx
+	AINightBoth       bool              `json:"ai_night_both"` // at night ask both blueonyx and ai_night and use what either finds
+	SubDays           int               `json:"sub_days"`      // 24/7 sub stream
+	MainHours         int               `json:"main_hours"`    // full resolution without an event
+	EventDays         int               `json:"event_days"`    // events + full resolution around them
+	Labels            map[string]string `json:"labels"`        // AI server label -> shown name
 	MinConf           float64           `json:"min_confidence"`
 	Motion            MotionConfig      `json:"motion"`
 	PreSec            int               `json:"pre_seconds"`  // keep full resolution this long before an event

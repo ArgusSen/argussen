@@ -4,7 +4,12 @@
 declare -A MODELS=(
   [rf-detr-n]="xnorpx/rf-detr 5deb550b9ebc2d24c0a1872a2af50692936eef4e rf-detr cdb8176a6169fa93c1896827e4e416c2190ed042649433b81d1fb5cc2a35ba96 17931822374d2a8143d97f5f875d9aa7d339624925669c490586226b8b79bec2"
   [rt-detrv2-s]="xnorpx/rt-detr2-onnx c7d9ed2f629cc8279ea0f6b84e1a86f7b82f0795 rt-detrv2 c849b46a43925d0c24d88c7cab096fc8158ade265b7be1ae433e3effe5758a6a ed029ee87019fa769269fcff15eda24a15c17dcea42b70f4dd0e3ab744503e7d"
+  [rf-detr-s]="xnorpx/rf-detr 5deb550b9ebc2d24c0a1872a2af50692936eef4e rf-detr 1c695bf4060952f68a39e5f1e4d613f00d1acda20818144287d4c2cb920239a4 17931822374d2a8143d97f5f875d9aa7d339624925669c490586226b8b79bec2"
+  [rf-detr-m]="xnorpx/rf-detr 5deb550b9ebc2d24c0a1872a2af50692936eef4e rf-detr 53c8e6e9960784e34d42cb71cdd19014585a52012b293d8d4db6dde73c333eda 17931822374d2a8143d97f5f875d9aa7d339624925669c490586226b8b79bec2"
+  [rt-detrv2-m]="xnorpx/rt-detr2-onnx c7d9ed2f629cc8279ea0f6b84e1a86f7b82f0795 rt-detrv2 a3a7bc94da99678f788f35aeb6078e1045f4f038b266316e769c09fb51abc62d ed029ee87019fa769269fcff15eda24a15c17dcea42b70f4dd0e3ab744503e7d"
 )
+# Blue Onyx's own name for each model type (in its config file)
+declare -A BLUE_ONYX_TYPE=([rf-detr]=RfDetr [rt-detrv2]=RtDetrv2)
 
 # download_model <file> <url> <sha256>: downloads only if the file is missing or has the wrong checksum.
 # The caller defines log_info and log_error.
@@ -23,13 +28,15 @@ download_model() {
   fi
 }
 
-# start_builtin_ai <model> <models-dir>: downloads the model (if needed) and runs Blue Onyx on 127.0.0.1:32168,
-# restarted if it stops. Returns 1 if the model could not be downloaded.
+# start_builtin_ai <model> <models-dir> [port] [other model to keep]: downloads the model (if needed) and runs Blue Onyx
+# on 127.0.0.1:<port> (default 32168), restarted if it stops. Returns 1 if the model could not be downloaded.
+# A second model (e.g. one for the night) runs as its own process on another port; each process gets its own config file,
+# because Blue Onyx otherwise keeps settings in a shared file next to its program and mixes them up (e.g. the model type).
 start_builtin_ai() {
-  local model="$1" dir="$2" repo rev type sum_onnx sum_yaml ok=1
-  read -r repo rev type sum_onnx sum_yaml <<< "${MODELS[${model}]}"
+  local model="$1" dir="$2" port="${3:-32168}" keep="${4:-}" repo rev type sum_onnx sum_yaml ok=1
+  read -r repo rev type sum_onnx sum_yaml <<< "${MODELS[${model}]:-}"
   if [ -z "${repo}" ]; then
-    log_error "Unknown AI model '${model}' (rf-detr-n or rt-detrv2-s)"
+    log_error "Unknown AI model '${model}' (${!MODELS[*]})"
     return 1
   fi
   mkdir -p "${dir}"
@@ -37,16 +44,39 @@ start_builtin_ai() {
   download_model "${dir}/${model}.onnx" "${base}/${model}.onnx" "${sum_onnx}" || ok=0
   download_model "${dir}/${model}.yaml" "${base}/${model}.yaml" "${sum_yaml}" || ok=0
   # models that are no longer used are removed (they can be downloaded again)
-  find "${dir}" -type f ! -name "${model}.*" -delete
+  if [ -n "${keep}" ]; then
+    find "${dir}" -maxdepth 1 -type f ! -name "${model}.*" ! -name "${keep}.*" ! -name "blue_onyx_*.json" -delete
+  else
+    find "${dir}" -maxdepth 1 -type f ! -name "${model}.*" ! -name "blue_onyx_*.json" -delete
+  fi
   [ "${ok}" = 1 ] || return 1
-  log_info "Starting built-in AI (Blue Onyx, model ${model})"
+  # Blue Onyx only uses the model's file name and looks for it next to its own program – otherwise it downloads its own
+  # copy from Hugging Face (without our fixed revision and checksum) and copies it in at every start. Links to the
+  # checked files make it use exactly those. If a link cannot be made, Blue Onyx still works as before.
+  local ai=/opt/argus/ai f
+  if [ -n "${keep}" ]; then
+    find "${ai}" -maxdepth 1 \( -name '*.onnx' -o -name '*.yaml' \) ! -name "${model}.*" ! -name "${keep}.*" -delete || true
+  else
+    find "${ai}" -maxdepth 1 \( -name '*.onnx' -o -name '*.yaml' \) ! -name "${model}.*" -delete || true
+  fi
+  for f in "${model}.onnx" "${model}.yaml"; do
+    ln -sfn "${dir}/${f}" "${ai}/${f}" || log_error "Could not link ${f} for the AI – it downloads its own copy"
+  done
+  rm -rf "${dir}/.cache/huggingface" || true # Blue Onyx's own download cache from before (100–250 MB)
+  local cfg="${dir}/blue_onyx_${port}.json"
+  jq -n --argjson port "${port}" --arg model "${dir}/${model}.onnx" --arg type "${BLUE_ONYX_TYPE[${type}]}" \
+    '{port:$port, request_timeout:15, worker_queue_size:null, model:$model, object_detection_model_type:$type,
+      object_classes:null, object_filter:[], log_level:"Warn", log_path:null, confidence_threshold:0.5, force_cpu:false,
+      intra_threads:2, inter_threads:2, save_image_path:null, save_ref_image:false, gpu_index:0, save_stats_path:null}' > "${cfg}"
+  rm -f /opt/argus/ai/blue_onyx_config.json  # never the shared file
+  log_info "Starting built-in AI (Blue Onyx, model ${model}, port ${port})"
   (
     cd /opt/argus/ai
     while true; do
       HOME="${dir}" LD_LIBRARY_PATH=/opt/argus/ai ORT_DYLIB_PATH=/opt/argus/ai/libonnxruntime.so \
-        ./blue_onyx --port 32168 --model "${dir}/${model}.onnx" --object-detection-model-type "${type}" \
-        --log-level warn 2>&1 | sed -u 's/^/AI: /'
-      log_info "Built-in AI stopped – restarting in 10 s"
+        ./blue_onyx --config "${cfg}" --port "${port}" --model "${dir}/${model}.onnx" --object-detection-model-type "${type}" \
+        --log-level warn 2>&1 | sed -u "s/^/AI(${model}): /"
+      log_info "Built-in AI (${model}) stopped – restarting in 10 s"
       sleep 10
     done
   ) &

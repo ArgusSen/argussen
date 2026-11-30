@@ -247,7 +247,7 @@
 246|Alleen rtsp
 247|Persoon
 248|Auto
-249|Bestelwagen
+249|Bestelwagen/vrachtwagen
 250|Fiets
 251|Alle
 252|Overzicht

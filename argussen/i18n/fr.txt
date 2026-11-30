@@ -247,7 +247,7 @@
 246|rtsp uniquement
 247|Personne
 248|Voiture
-249|Camionnette
+249|Camionnette/camion
 250|Vélo
 251|Tous
 252|Aperçu

@@ -49,6 +49,10 @@ H.264 works everywhere. H.265 (HEVC, e.g. 4K Reolink cameras) is recorded as it 
 played back in browsers and apps that can decode H.265 – most newer PCs (Chrome, Edge) and phones can. If a device
 cannot, ArgusSen says so; then choose H.264 for the camera's main stream (in the camera's own app) if possible.
 
+**Home Assistant's Mac app** cannot use the player the rest of ArgusSen uses (it has no MediaSource), so there
+ArgusSen uses Apple's own video player: live is a few seconds later than in a browser, and H.265 cannot be shown
+(Apple's player plays H.265 only in another format than the one ArgusSen records) – choose SD, or use Safari.
+
 **Live delay**: the live view is a few seconds behind. It is shortest when the camera sends a key frame every second
 (the *I-frame interval* or *GOP* in the camera's stream settings – some newer Reolink models send one only every 2–4
 seconds, which makes the live view 6–10 seconds late).
@@ -121,15 +125,19 @@ With the built-in AI, the chosen model is downloaded from Hugging Face on first 
 (`rf-detr-n` 114 MB or `rt-detrv2-s` 76 MB) and is kept out of Home Assistant backups.
 It uses the CPU – on a modern PC about 0.15 s per image, which is enough for a handful of cameras.
 
-Per camera you choose which objects create events: person, car, van, bicycle – and **Motion**, which
+Per camera you choose which objects create events: person, car, van/truck, bicycle – and **Motion**, which
 creates an event from motion alone (also without AI). Without AI, new cameras use Motion.
+
+**Van/truck** covers vans, trucks and buses: the AI models cannot tell a van from a truck (both are "truck" to them).
 
 ## Home Assistant integration
 
 ArgusSen comes with a Home Assistant integration, which the app installs (and keeps up to date) by itself:
 
 1. After the first start, Home Assistant shows a notification: **restart Home Assistant** once.
-2. Go to **Settings → Devices & services**. Under **Discovered** you see **ArgusSen** – press **Add**.
+2. Go to **Settings → Devices & services**. Under **Discovered** you see **ArgusSen** – press **Add**. (Pressing
+   **Add integration → ArgusSen** yourself works too: it finds the app. Its form with an address and a password is
+   only for ArgusSen on a separate server.)
 
 That is all. For each camera you get a device with:
 
@@ -137,7 +145,7 @@ That is all. For each camera you get a device with:
 |---|---|
 | Camera | Live video (in every Home Assistant camera card and the Home Assistant app) and a still image |
 | Motion | On while there is motion |
-| Person, Car, Van, Bicycle | On while an event with that object is going on |
+| Person, Car, Van/truck, Bicycle | On while an event with that object is going on |
 | Detection (event entity) | Fires `person`, `car`, `van`, `bicycle` or `motion` when one is found – for automations |
 | Latest event / Latest event picture | The time and the picture of the newest event |
 | Connection | Whether the camera is recording |
@@ -167,7 +175,7 @@ stream per camera, however many screens show it, and stops it when nobody is wat
 
 **Blueprint – a message with the picture to your phone** (the easiest way): the app puts the blueprint
 **"ArgusSen – notify when something is detected"** into Home Assistant. *Settings → Automations →
-Create automation* → choose it, then pick the **camera**, **what** (person, car, van, bicycle, motion), optionally a
+Create automation* → choose it, then pick the **camera**, **what** (person, car, van/truck, bicycle, motion), optionally a
 **zone** (a drop-down of the ArgusSen zones), the **phone** (with the Home Assistant app) and how often at most. With ArgusSen on a separate server, import it:
 [![Import the blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FArgusSen%2Fargussen%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fargussen%2Fnotify.yaml)
 
@@ -175,7 +183,7 @@ Create automation* → choose it, then pick the **camera**, **what** (person, ca
 **camera** (not "ArgusSen", which is the app itself) and pick a trigger:
 
 - **Person detected**, **Car detected**, **Van detected**, **Bicycle detected**, **Motion detected**
-- with zones: **Person came into Driveway** (and the same for car, van, bicycle and motion) for each zone
+- with zones: **Person came into Driveway** (and the same for car, van/truck, bicycle and motion) for each zone
 
 Example – a notification with the picture when a person is seen at the front door (the same automation in YAML):
 

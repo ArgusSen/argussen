@@ -2,8 +2,16 @@
   "config": {
     "step": {
       "user": {
+        "title": "ArgusSen",
+        "description": "Hoe draait je ArgusSen?",
+        "menu_options": {
+          "install_app": "Als app in deze Home Assistant (aanbevolen)",
+          "server": "Op een aparte server"
+        }
+      },
+      "server": {
         "title": "ArgusSen-server",
-        "description": "Voor een ArgusSen op een aparte server. De ArgusSen-app voor Home Assistant wordt vanzelf ingesteld.",
+        "description": "Het adres en een ArgusSen-gebruiker van een ArgusSen die op een aparte server draait. (De ArgusSen-app in Home Assistant heeft geen van beide nodig – die stelt zichzelf in.)",
         "data": {
           "url": "Adres",
           "username": "Gebruikersnaam",
@@ -34,7 +42,10 @@
     "abort": {
       "already_configured": "Deze ArgusSen is al ingesteld",
       "cannot_connect": "ArgusSen antwoordt niet",
-      "reauth_successful": "Opnieuw aangemeld"
+      "reauth_successful": "Opnieuw aangemeld",
+      "app_not_running": "De ArgusSen-app is geïnstalleerd, maar draait niet. Start hem onder **Instellingen → Apps → ArgusSen** – dan verschijnt hij vanzelf onder **Ontdekt** op deze pagina (druk op **Toevoegen**).",
+      "app_starting": "De ArgusSen-app is aan het opstarten. Wacht een minuut – dan verschijnt hij onder **Ontdekt** op deze pagina (druk op **Toevoegen**). Zo niet, herstart de app één keer.",
+      "install_app": "Installeer de ArgusSen-app – die stelt zichzelf in, zonder adres en wachtwoord:\n\n1. [Voeg de ArgusSen-repository toe]({url}) (of **Instellingen → Apps → App-winkel → ⋮ → Repositories**: `https://github.com/ArgusSen/argussen`).\n2. Installeer **ArgusSen**, zet **Tonen in zijbalk** aan en start hem.\n3. Herstart Home Assistant wanneer daarom gevraagd wordt.\n4. Dan verschijnt **ArgusSen** onder **Ontdekt** op deze pagina – druk op **Toevoegen**."
     }
   },
   "entity": {
@@ -52,7 +63,7 @@
         "name": "Auto"
       },
       "van": {
-        "name": "Bestelwagen"
+        "name": "Bestelwagen/vrachtwagen"
       },
       "bicycle": {
         "name": "Fiets"
@@ -80,7 +91,7 @@
             "state": {
               "person": "Persoon",
               "car": "Auto",
-              "van": "Bestelwagen",
+              "van": "Bestelwagen/vrachtwagen",
               "bicycle": "Fiets",
               "motion": "Beweging"
             }
@@ -94,7 +105,7 @@
             "state": {
               "person": "Persoon",
               "car": "Auto",
-              "van": "Bestelwagen",
+              "van": "Bestelwagen/vrachtwagen",
               "bicycle": "Fiets",
               "motion": "Beweging"
             }
@@ -176,7 +187,7 @@
     "trigger_type": {
       "person": "Persoon gedetecteerd",
       "car": "Auto gedetecteerd",
-      "van": "Bestelwagen gedetecteerd",
+      "van": "Bestelwagen/vrachtwagen gedetecteerd",
       "bicycle": "Fiets gedetecteerd",
       "motion": "Beweging gedetecteerd",
       "zone_person": "Persoon kwam in {subtype}",

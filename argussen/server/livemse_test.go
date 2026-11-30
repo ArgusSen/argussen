@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"strings"
@@ -105,5 +106,62 @@ func TestMoofKeyAndCodec(t *testing.T) {
 	hv := []byte("....hvcC\x01\x01\x60\x00\x00\x00\x90\x00\x00\x00\x00\x00\x5d")
 	if c := mp4Codec(hv); c != "hev1.1.6.L93.90" {
 		t.Errorf("hevc: %q", c)
+	}
+}
+
+// The fragments must be exactly the moof+mdat pairs ffmpeg wrote (they are read straight into one buffer).
+func TestMSEFragmentBytes(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg")
+	}
+	out, err := exec.Command("bash", "-c", "ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=320x240:rate=10 -t 3 "+
+		"-c:v libx264 -g 10 -f mpegts - | ffmpeg -nostdin -loglevel error -f mpegts -i pipe:0 "+
+		strings.Join(mseArgs()[:len(mseArgs())-1], " ")+" pipe:1").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the boxes as they are in ffmpeg's output
+	var boxes [][]byte
+	var types []string
+	for r := bytes.NewReader(out); r.Len() > 0; {
+		typ, b, err := readBox(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		types, boxes = append(types, typ), append(boxes, b)
+	}
+	var init []byte
+	var pairs [][]byte // moof+mdat
+	var keyAt []int    // indexes in pairs that are key frames
+	for i, typ := range types {
+		switch typ {
+		case "ftyp", "moov":
+			init = append(init, boxes[i]...)
+		case "mdat":
+			if i > 0 && types[i-1] == "moof" {
+				if moofKey(boxes[i-1]) {
+					keyAt = append(keyAt, len(pairs))
+				}
+				pairs = append(pairs, append(append([]byte(nil), boxes[i-1]...), boxes[i]...))
+			}
+		}
+	}
+	if len(pairs) < 28 || len(keyAt) < 3 {
+		t.Fatalf("ffmpeg gave %d fragments, %d key frames", len(pairs), len(keyAt))
+	}
+	h := &mseHub{viewers: map[*mseViewer]struct{}{}}
+	feedMSE(bytes.NewReader(out), h)
+	_, gotInit, _, gop, _ := h.join()
+	if !bytes.Equal(gotInit, init) {
+		t.Fatalf("init: %d bytes, want %d", len(gotInit), len(init))
+	}
+	want := pairs[keyAt[len(keyAt)-1]:] // the hub keeps the fragments from the newest key frame
+	if len(gop) != len(want) {
+		t.Fatalf("%d fragments since the key frame, want %d", len(gop), len(want))
+	}
+	for i := range want {
+		if !bytes.Equal(gop[i].data, want[i]) || gop[i].key != (i == 0) {
+			t.Fatalf("fragment %d differs (key %v)", i, gop[i].key)
+		}
 	}
 }

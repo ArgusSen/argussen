@@ -15,6 +15,7 @@ type TSMuxer struct {
 	lastStep int64
 	hevc     bool
 	buf      []byte
+	pesBuf   []byte // the PES packet being written (reused for every frame)
 }
 
 const (
@@ -125,7 +126,8 @@ func (m *TSMuxer) pes(f Frame) {
 	p := m.pts & 0x1ffffffff
 	hdr := []byte{0x00, 0x00, 0x01, 0xe0, 0x00, 0x00, 0x80, 0x80, 0x05,
 		byte(0x21 | (p>>29)&0x0e), byte(p >> 22), byte(0x01 | (p>>14)&0xfe), byte(p >> 7), byte(0x01 | (p<<1)&0xfe)}
-	data := append(hdr, f.Data...)
+	m.pesBuf = append(append(m.pesBuf[:0], hdr...), f.Data...)
+	data := m.pesBuf
 	// first packet: PCR (slightly before PTS) and "random access" at keyframes
 	pcr := (m.pts - 4500) & 0x1ffffffff
 	flags := byte(0x10)

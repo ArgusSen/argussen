@@ -1,22 +1,147 @@
 """Setting up ArgusSen and its entities."""
 
+from types import SimpleNamespace
+from uuid import UUID
+from unittest.mock import AsyncMock, patch
+
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.argussen.api import ArgusSenError
 from custom_components.argussen.const import BUS_EVENT, DOMAIN
 
 
 async def test_user_flow(hass: HomeAssistant, fake_server) -> None:
+    # Home Assistant Container/Core: straight to the form for a separate server
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
-    assert result["type"] is FlowResultType.FORM
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "server"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"url": "192.168.1.20:8080", "username": "admin", "password": "secret12"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {"url": "http://192.168.1.20:8080", "token": "tok"}
     assert result["result"].unique_id == "abc123"
+
+
+APP_UUID = UUID("3c96c07e47d64e79b5f1b2008c77d479")
+APP = SimpleNamespace(service="argussen", addon="1a2b_argussen", uuid=APP_UUID,
+                     config={"host": "1a2b-argussen", "port": 8099, "token": "t1"})
+
+
+def supervisor(announced, apps, fail=False):
+    """Home Assistant OS with these ArgusSen announcements and apps (as the Supervisor lists them)."""
+    client = SimpleNamespace(discovery=SimpleNamespace(list=AsyncMock(return_value=announced)),
+                             addons=SimpleNamespace(list=AsyncMock(return_value=apps)))
+    get = patch("homeassistant.components.hassio.get_supervisor_client",
+                side_effect=RuntimeError("no Supervisor") if fail else None, return_value=client)
+    return patch("custom_components.argussen.config_flow.is_hassio", return_value=True), get
+
+
+async def user_flow(hass: HomeAssistant, announced, apps, fail=False):
+    a, b = supervisor(announced, apps, fail)
+    with a, b:
+        return await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+
+
+async def test_user_flow_finds_the_app(hass: HomeAssistant, fake_server) -> None:
+    """'Add integration' on Home Assistant OS sets up the running app – no address or password."""
+    info = HassioServiceInfo(config=APP.config, name="ArgusSen", slug="1a2b_argussen", uuid=APP_UUID.hex)
+    waiting = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_HASSIO}, data=info)
+    assert waiting["step_id"] == "hassio_confirm"  # the app is also under "Discovered"
+    result = await user_flow(hass, [APP], [SimpleNamespace(slug="1a2b_argussen", state="started")])
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "hassio_confirm"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {"url": "http://1a2b-argussen:8099", "token": "t1"}
+    assert result["result"].unique_id == APP_UUID.hex  # tied to the app: removed with it by Home Assistant
+    await hass.async_block_till_done()
+    # the waiting "Discovered" is gone (the same ArgusSen)
+    assert not [f for f in hass.config_entries.flow.async_progress_by_handler(DOMAIN) if f["flow_id"] == waiting["flow_id"]]
+
+
+async def test_user_flow_app_already_set_up(hass: HomeAssistant, fake_server) -> None:
+    for unique_id in ("abc123", APP_UUID.hex):  # set up before 1.2.2 (ArgusSen's own id) and after (the app's)
+        entry = MockConfigEntry(domain=DOMAIN, source=config_entries.SOURCE_HASSIO, unique_id=unique_id,
+                                data={"url": "http://1a2b-argussen:8099", "token": "t1"})
+        entry.add_to_hass(hass)
+        result = await user_flow(hass, [APP], [SimpleNamespace(slug="1a2b_argussen", state="started")])
+        assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+        await hass.config_entries.async_remove(entry.entry_id)
+
+
+async def test_discovery_ties_old_entries_to_the_app(hass: HomeAssistant, fake_server) -> None:
+    """Entries made before 1.2.2 (ArgusSen's own id, or none at all) are tied to the app's announcement when it comes
+    – then Home Assistant removes them with the app. The address and token are kept current, no new "Discovered"."""
+    for old_id in ("abc123", None):
+        entry = MockConfigEntry(domain=DOMAIN, source=config_entries.SOURCE_HASSIO, unique_id=old_id,
+                                data={"url": "http://1a2b-argussen:8099", "token": "old"})
+        entry.add_to_hass(hass)
+        info = HassioServiceInfo(config=APP.config, name="ArgusSen", slug="1a2b_argussen", uuid=APP_UUID.hex)
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_HASSIO}, data=info)
+        assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+        assert entry.unique_id == APP_UUID.hex and entry.data["token"] == "t1"
+        assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+        await hass.config_entries.async_remove(entry.entry_id)
+    # an app the user chose to ignore stays ignored
+    ignored = MockConfigEntry(domain=DOMAIN, source=config_entries.SOURCE_IGNORE, unique_id="abc123", data={})
+    ignored.add_to_hass(hass)
+    info = HassioServiceInfo(config=APP.config, name="ArgusSen", slug="1a2b_argussen", uuid=APP_UUID.hex)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_HASSIO}, data=info)
+    assert result["type"] is FlowResultType.ABORT and ignored.unique_id == APP_UUID.hex
+
+
+async def test_entry_of_an_uninstalled_app_is_removed(hass: HomeAssistant, fake_server) -> None:
+    """An entry left behind by an ArgusSen app that is no longer installed is removed; while the app is installed (only
+    stopped), or the Supervisor cannot be asked, or for a separate server, it stays and is tried again."""
+    def entry(source=config_entries.SOURCE_HASSIO, url="http://6ab60262-argussen:8099"):
+        e = MockConfigEntry(domain=DOMAIN, source=source, unique_id=None, data={"url": url, "token": "t"})
+        e.add_to_hass(hass)
+        return e
+    cases = [  # (kind of entry, apps the Supervisor lists, Supervisor fails, removed?)
+        ("app", [SimpleNamespace(slug="core_ssh")], False, True),
+        ("app", [SimpleNamespace(slug="6ab60262_argussen")], False, False),
+        ("app", [], True, False),
+        ("server", [], False, False),
+    ]
+    with patch("custom_components.argussen.api.ArgusSenClient.me", side_effect=ArgusSenError("gone")):
+        for kind, apps, fail, removed in cases:  # one entry at a time (the first setup loads every entry there is)
+            e = entry() if kind == "app" else entry(source=config_entries.SOURCE_USER, url="http://192.168.1.20:8080")
+            a, b = supervisor([], apps, fail)
+            with patch("custom_components.argussen.is_hassio", return_value=True), b:
+                assert not await hass.config_entries.async_setup(e.entry_id)
+                await hass.async_block_till_done()
+            assert (hass.config_entries.async_get_entry(e.entry_id) is None) is removed, (e.data, apps, fail)
+            if not removed:
+                await hass.config_entries.async_remove(e.entry_id)
+
+
+async def test_user_flow_app_stopped_or_starting(hass: HomeAssistant, fake_server) -> None:
+    result = await user_flow(hass, [], [SimpleNamespace(slug="1a2b_argussen", state="stopped")])
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "app_not_running"
+    result = await user_flow(hass, [], [SimpleNamespace(slug="local_argussen", state="started")])
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "app_starting"
+    # announced, but not answering yet
+    with patch("custom_components.argussen.api.ArgusSenClient.me", side_effect=ArgusSenError("starting")):
+        result = await user_flow(hass, [APP], [SimpleNamespace(slug="1a2b_argussen", state="started")])
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "app_starting"
+
+
+async def test_user_flow_without_the_app(hass: HomeAssistant, fake_server) -> None:
+    """No ArgusSen app: a choice between how to install it and a separate server – also if the Supervisor cannot be asked."""
+    for fail in (False, True):
+        result = await user_flow(hass, [], [SimpleNamespace(slug="core_mosquitto", state="started")], fail=fail)
+        assert result["type"] is FlowResultType.MENU and result["menu_options"] == ["install_app", "server"]
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "install_app"})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "install_app"
+    assert "github.com%2FArgusSen%2Fargussen" in result["description_placeholders"]["url"]
+    result = await user_flow(hass, [], [])
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "server"})
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "server"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"url": "192.168.1.20:8080", "username": "admin", "password": "secret12"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["data"]["url"] == "http://192.168.1.20:8080"
 
 
 async def test_hassio_discovery(hass: HomeAssistant, fake_server) -> None:

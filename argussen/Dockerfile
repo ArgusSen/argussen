@@ -33,11 +33,12 @@ RUN set -e; \
     cp /ort/libonnxruntime.so.1.32.0 /out/libonnxruntime.so; \
     cp /ort/LICENSE /out/LICENSE.onnxruntime; cp /ort/ThirdPartyNotices.txt /out/ThirdPartyNotices.onnxruntime.txt; \
     rm /tmp/ort.whl
-# Blue Onyx at a fixed commit, patched to listen on 127.0.0.1 only
-COPY ai/blue-onyx-localhost.patch /tmp/
+# Blue Onyx at a fixed commit, with ArgusSen's patches (ai/blue-onyx-*.patch): listen on 127.0.0.1 only, and no
+# busy-waiting between pictures
+COPY ai/blue-onyx-*.patch /tmp/bo-patches/
 RUN set -e; \
     git clone --filter=blob:none https://github.com/xnorpx/blue-onyx.git /bo; \
-    cd /bo; git checkout -q "${BLUE_ONYX_COMMIT}"; git apply /tmp/blue-onyx-localhost.patch; \
+    cd /bo; git checkout -q "${BLUE_ONYX_COMMIT}"; for p in /tmp/bo-patches/*.patch; do git apply "$p"; done; \
     BLUE_ONYX_ORT_LIB_DIR=/ort cargo build --locked --release --bin blue_onyx; \
     cp target/release/blue_onyx /out/; cp LICENSE /out/LICENSE.blue-onyx; \
     { echo "Rust crates used by Blue Onyx (name version license):"; \

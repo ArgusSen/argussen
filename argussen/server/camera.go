@@ -2,7 +2,6 @@ package main
 
 import (
 	"argus/bc"
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,6 +63,10 @@ type CamRunner struct {
 	snapMu  sync.Mutex
 	snapAt  time.Time // the frame the cached still image was made from
 	snapJPG []byte
+
+	// frameMu guards last: runSub fills two frame buffers in turn, so the newest frame may only be read while frameMu
+	// is held (withLastFrame) – then the other buffer is never in use when it is filled again.
+	frameMu sync.RWMutex
 }
 
 // snapshotMaxAge: a still image made from a frame at most this much older than the newest is used again. Every viewer of
@@ -73,20 +76,25 @@ const snapshotMaxAge = time.Second
 
 // Snapshot: the newest frame as JPEG (shared by everybody who asks within a second), or nil if there is no recent frame.
 func (r *CamRunner) Snapshot() ([]byte, error) {
-	f := r.LastFrame()
-	if f == nil || time.Since(f.At) > 30*time.Second {
-		return nil, nil
-	}
 	r.snapMu.Lock()
 	defer r.snapMu.Unlock()
-	if r.snapJPG != nil && !f.At.Before(r.snapAt) && f.At.Sub(r.snapAt) <= snapshotMaxAge {
-		return r.snapJPG, nil
-	}
-	jpg, err := frameJPEG(f, 75)
+	var jpg []byte
+	var err error
+	r.withLastFrame(func(f *Frame) {
+		if time.Since(f.At) > 30*time.Second {
+			return
+		}
+		if r.snapJPG != nil && !f.At.Before(r.snapAt) && f.At.Sub(r.snapAt) <= snapshotMaxAge {
+			jpg = r.snapJPG
+			return
+		}
+		if jpg, err = frameJPEG(f, 75); err == nil {
+			r.snapAt, r.snapJPG = f.At, jpg
+		}
+	})
 	if err != nil {
 		return nil, err
 	}
-	r.snapAt, r.snapJPG = f.At, jpg
 	return jpg, nil
 }
 
@@ -177,10 +185,23 @@ func (r *CamRunner) State() CamState {
 	return r.state
 }
 
-func (r *CamRunner) LastFrame() *Frame {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.last
+// withLastFrame runs fn with the newest frame, if there is one. The frame's buffer is reused by runSub, so fn must not
+// keep it (use f.clone()). Returns false without a frame.
+func (r *CamRunner) withLastFrame(fn func(f *Frame)) bool {
+	r.frameMu.RLock()
+	defer r.frameMu.RUnlock()
+	if r.last == nil {
+		return false
+	}
+	fn(r.last)
+	return true
+}
+
+// clone: a copy of the frame that may be kept (runSub reuses the frame buffers).
+func (f *Frame) clone() *Frame {
+	c := *f
+	c.YUV = append([]byte(nil), f.YUV...)
+	return &c
 }
 
 func (r *CamRunner) set(f func(s *CamState)) {
@@ -682,7 +703,10 @@ func (r *CamRunner) runSub(ctx context.Context) error {
 		return nil
 	}
 	frameSize := w * h * 3 / 2
-	br := bufio.NewReaderSize(out, frameSize)
+	// Two frame buffers in turn instead of a new one for every frame (5 a second per camera, ~460 KB each): the newest
+	// frame is only read under frameMu, events and AI copy what they keep, so the other buffer is free to be filled.
+	// Read straight from ffmpeg's pipe – a bufio.Reader in between only copied every frame once more.
+	bufs := [2][]byte{make([]byte, frameSize), make([]byte, frameSize)}
 
 	// Watchdog: no frames for 20 s → kill ffmpeg.
 	got := make(chan struct{}, 1)
@@ -721,9 +745,9 @@ func (r *CamRunner) runSub(ctx context.Context) error {
 	defer close(done)
 
 	first := true
-	for {
-		buf := make([]byte, frameSize)
-		if _, err := io.ReadFull(br, buf); err != nil {
+	for n := 0; ; n++ {
+		buf := bufs[n%2]
+		if _, err := io.ReadFull(out, buf); err != nil {
 			break
 		}
 		select {
@@ -732,8 +756,10 @@ func (r *CamRunner) runSub(ctx context.Context) error {
 		}
 		f := &Frame{W: w, H: h, YUV: buf, At: time.Now()}
 		moving := motionDet.Feed(buf[:w*h])
-		r.mu.Lock()
+		r.frameMu.Lock() // waits for a still image being made from the previous frame
 		r.last = f
+		r.frameMu.Unlock()
+		r.mu.Lock()
 		r.state.SubOK, r.state.SubErr, r.state.LastFrame = true, "", f.At
 		r.state.Motion = moving
 		if moving {

@@ -72,17 +72,23 @@ func bcXor(data []byte, offset uint32) []byte {
 var aesIV = []byte("0123456789abcdef")
 
 func (c *Conn) aesCrypt(data []byte, encrypt bool) []byte {
-	if c.aesKey == nil || len(data) == 0 {
+	if c.block == nil || len(data) == 0 {
 		return data
 	}
-	block, _ := aes.NewCipher(c.aesKey)
 	out := make([]byte, len(data))
 	if encrypt {
-		cipher.NewCFBEncrypter(block, aesIV).XORKeyStream(out, data)
+		cipher.NewCFBEncrypter(c.block, aesIV).XORKeyStream(out, data)
 	} else {
-		cipher.NewCFBDecrypter(block, aesIV).XORKeyStream(out, data)
+		cipher.NewCFBDecrypter(c.block, aesIV).XORKeyStream(out, data)
 	}
 	return out
+}
+
+// decryptInPlace: as aesCrypt(data, false), but in data itself (each call starts again from the IV, like aesCrypt).
+func (c *Conn) decryptInPlace(data []byte) {
+	if c.block != nil && len(data) > 0 {
+		cipher.NewCFBDecrypter(c.block, aesIV).XORKeyStream(data, data)
+	}
 }
 
 func md5Upper(s string) string {
@@ -98,6 +104,8 @@ type Conn struct {
 	r       *bufio.Reader
 	wmu     sync.Mutex
 	aesKey  []byte
+	block   cipher.Block // AES with aesKey, made once at the login (it was made again for every message)
+	rbuf    []byte       // reused for the messages of a video stream (readMsgReuse)
 	counter byte
 	Info    string // device information from the login (XML)
 }
@@ -167,6 +175,7 @@ func (c *Conn) login(user, pass string) error {
 	c.Info = string(bcXor(m.rawPay, m.EncOffset))
 	// from here on AES with a key from the nonce and the password
 	c.aesKey = []byte(md5Upper(nonce + "-" + pass)[:16])
+	c.block, _ = aes.NewCipher(c.aesKey) // a 16-byte key never fails
 	return nil
 }
 
@@ -203,7 +212,13 @@ func (c *Conn) send(msgID uint32, encOffset uint32, ext, payload []byte) error {
 	return c.writeRaw(h, append(e, p...))
 }
 
-func (c *Conn) readMsg() (*message, error) {
+func (c *Conn) readMsg() (*message, error) { return c.readMsgBody(nil) }
+
+// readMsgReuse: as readMsg, but the message's content lies in a buffer that is reused – it is only valid until the
+// next readMsgReuse. For the video stream, where every message is used up at once (5–30 a second).
+func (c *Conn) readMsgReuse() (*message, error) { return c.readMsgBody(&c.rbuf) }
+
+func (c *Conn) readMsgBody(reuse *[]byte) (*message, error) {
 	var hb [24]byte
 	if _, err := io.ReadFull(c.r, hb[:20]); err != nil {
 		return nil, err
@@ -226,7 +241,15 @@ func (c *Conn) readMsg() (*message, error) {
 	if m.BodyLen > 16<<20 {
 		return nil, fmt.Errorf("unreasonable message length %d", m.BodyLen)
 	}
-	body := make([]byte, m.BodyLen)
+	var body []byte
+	if reuse != nil {
+		if cap(*reuse) < int(m.BodyLen) {
+			*reuse = make([]byte, m.BodyLen)
+		}
+		body = (*reuse)[:m.BodyLen]
+	} else {
+		body = make([]byte, m.BodyLen)
+	}
 	if _, err := io.ReadFull(c.r, body); err != nil {
 		return nil, err
 	}

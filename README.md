@@ -30,7 +30,7 @@ hardware – no cloud and no subscription.
 
 - **24/7 recording** in two qualities: low resolution (SD) for days, full resolution (HD) for
   hours – and kept longer around events.
-- **Events with AI**: person, car, van, bicycle – with snapshot, the video before and after,
+- **Events with AI**: person, car, van/truck, bicycle – with snapshot, the video before and after,
   download as MP4, and "protect" so it is never deleted.
 - **Zones**: up to 3 zones and 3 areas to ignore per camera, drawn on the camera picture. Events show where
   something happened ("Person · Driveway"), and areas to ignore (a road, a tree in the wind) give fewer false events.

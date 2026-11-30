@@ -1,0 +1,16 @@
+diff --git a/src/detector.rs b/src/detector.rs
+index e537a99..f394f07 100644
+--- a/src/detector.rs
++++ b/src/detector.rs
+@@ -1049,6 +1049,11 @@ fn initialize_onnx(onnx_config: &OnnxConfig) -> InitializeOnnxResult {
+         .map_err(ort::Error::<()>::from)?
+         .with_inter_threads(num_inter_threads)
+         .map_err(ort::Error::<()>::from)?
++        // ArgusSen: no busy-waiting between pictures (one picture a second used ~2.4x the CPU of the inference itself)
++        .with_intra_op_spinning(false)
++        .map_err(ort::Error::<()>::from)?
++        .with_inter_op_spinning(false)
++        .map_err(ort::Error::<()>::from)?
+         .commit_from_memory(model_bytes.as_slice())?;
+ 
+     // Query the input size from the model

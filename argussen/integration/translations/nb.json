@@ -2,8 +2,16 @@
   "config": {
     "step": {
       "user": {
+        "title": "ArgusSen",
+        "description": "Hvordan kjører ArgusSen?",
+        "menu_options": {
+          "install_app": "Som app i denne Home Assistant (anbefalt)",
+          "server": "På en separat server"
+        }
+      },
+      "server": {
         "title": "ArgusSen-server",
-        "description": "For en ArgusSen som kjører på en egen server. ArgusSen-appen for Home Assistant settes opp av seg selv.",
+        "description": "Adresse og en ArgusSen-bruker for en ArgusSen som kjører på en separat server. (ArgusSen-appen i Home Assistant trenger ingen av delene – den setter seg opp selv.)",
         "data": {
           "url": "Adresse",
           "username": "Brukernavn",
@@ -34,7 +42,10 @@
     "abort": {
       "already_configured": "Denne ArgusSen er allerede satt opp",
       "cannot_connect": "ArgusSen svarer ikke",
-      "reauth_successful": "Logget inn igjen"
+      "reauth_successful": "Logget inn igjen",
+      "app_not_running": "ArgusSen-appen er installert, men kjører ikke. Start den under **Innstillinger → Apper → ArgusSen** – da vises den av seg selv under **Oppdaget** på denne siden (trykk **Legg til**).",
+      "app_starting": "ArgusSen-appen starter. Vent et minutt – da vises den under **Oppdaget** på denne siden (trykk **Legg til**). Hvis ikke, start appen på nytt én gang.",
+      "install_app": "Installer ArgusSen-appen – den setter seg opp selv, uten adresse og passord:\n\n1. [Legg til ArgusSen-depotet]({url}) (eller **Innstillinger → Apper → Appbutikk → ⋮ → Depoter**: `https://github.com/ArgusSen/argussen`).\n2. Installer **ArgusSen**, slå på **Vis i sidepanelet** og start den.\n3. Start Home Assistant på nytt når den ber om det.\n4. Da vises **ArgusSen** under **Oppdaget** på denne siden – trykk **Legg til**."
     }
   },
   "entity": {
@@ -52,7 +63,7 @@
         "name": "Bil"
       },
       "van": {
-        "name": "Varebil"
+        "name": "Varebil/lastebil"
       },
       "bicycle": {
         "name": "Sykkel"
@@ -80,7 +91,7 @@
             "state": {
               "person": "Person",
               "car": "Bil",
-              "van": "Varebil",
+              "van": "Varebil/lastebil",
               "bicycle": "Sykkel",
               "motion": "Bevegelse"
             }
@@ -94,7 +105,7 @@
             "state": {
               "person": "Person",
               "car": "Bil",
-              "van": "Varebil",
+              "van": "Varebil/lastebil",
               "bicycle": "Sykkel",
               "motion": "Bevegelse"
             }
@@ -176,7 +187,7 @@
     "trigger_type": {
       "person": "Person registrert",
       "car": "Bil registrert",
-      "van": "Varebil registrert",
+      "van": "Varebil/lastebil registrert",
       "bicycle": "Sykkel registrert",
       "motion": "Bevegelse registrert",
       "zone_person": "Person kom inn i {subtype}",

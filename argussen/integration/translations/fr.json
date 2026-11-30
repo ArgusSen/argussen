@@ -2,8 +2,16 @@
   "config": {
     "step": {
       "user": {
+        "title": "ArgusSen",
+        "description": "Comment fonctionne votre ArgusSen ?",
+        "menu_options": {
+          "install_app": "Comme application dans ce Home Assistant (recommandé)",
+          "server": "Sur un serveur séparé"
+        }
+      },
+      "server": {
         "title": "Serveur ArgusSen",
-        "description": "Pour un ArgusSen fonctionnant sur un serveur séparé. L'app ArgusSen pour Home Assistant se configure toute seule.",
+        "description": "L'adresse et un utilisateur ArgusSen d'un ArgusSen qui fonctionne sur un serveur séparé. (L'application ArgusSen dans Home Assistant n'a besoin ni de l'un ni de l'autre – elle se configure toute seule.)",
         "data": {
           "url": "Adresse",
           "username": "Nom d'utilisateur",
@@ -34,7 +42,10 @@
     "abort": {
       "already_configured": "Cet ArgusSen est déjà configuré",
       "cannot_connect": "ArgusSen ne répond pas",
-      "reauth_successful": "Reconnecté"
+      "reauth_successful": "Reconnecté",
+      "app_not_running": "L'application ArgusSen est installée mais ne fonctionne pas. Démarrez-la dans **Paramètres → Applications → ArgusSen** – elle apparaîtra alors d'elle-même sous **Découvert** sur cette page (appuyez sur **Ajouter**).",
+      "app_starting": "L'application ArgusSen est en train de démarrer. Attendez une minute – elle apparaîtra alors sous **Découvert** sur cette page (appuyez sur **Ajouter**). Sinon, redémarrez l'application une fois.",
+      "install_app": "Installez l'application ArgusSen – elle se configure toute seule, sans adresse ni mot de passe :\n\n1. [Ajoutez le dépôt ArgusSen]({url}) (ou **Paramètres → Applications → Boutique d'applications → ⋮ → Dépôts** : `https://github.com/ArgusSen/argussen`).\n2. Installez **ArgusSen**, activez **Afficher dans la barre latérale** et démarrez-la.\n3. Redémarrez Home Assistant quand il vous le demande.\n4. **ArgusSen** apparaît alors sous **Découvert** sur cette page – appuyez sur **Ajouter**."
     }
   },
   "entity": {
@@ -52,7 +63,7 @@
         "name": "Voiture"
       },
       "van": {
-        "name": "Camionnette"
+        "name": "Camionnette/camion"
       },
       "bicycle": {
         "name": "Vélo"
@@ -80,7 +91,7 @@
             "state": {
               "person": "Personne",
               "car": "Voiture",
-              "van": "Camionnette",
+              "van": "Camionnette/camion",
               "bicycle": "Vélo",
               "motion": "Mouvement"
             }
@@ -94,7 +105,7 @@
             "state": {
               "person": "Personne",
               "car": "Voiture",
-              "van": "Camionnette",
+              "van": "Camionnette/camion",
               "bicycle": "Vélo",
               "motion": "Mouvement"
             }
@@ -176,7 +187,7 @@
     "trigger_type": {
       "person": "Personne détectée",
       "car": "Voiture détectée",
-      "van": "Camionnette détectée",
+      "van": "Camionnette/camion détecté",
       "bicycle": "Vélo détecté",
       "motion": "Mouvement détecté",
       "zone_person": "Une personne est entrée dans {subtype}",

@@ -247,7 +247,7 @@
 246|Bara rtsp
 247|Person
 248|Bil
-249|Skåpbil
+249|Skåpbil/lastbil
 250|Cykel
 251|Alla
 252|Översikt

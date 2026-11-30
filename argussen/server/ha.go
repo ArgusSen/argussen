@@ -96,7 +96,7 @@ func onOff(b bool) string {
 var haObjects = []struct{ label, name, icon string }{
 	{"person", "Person", "mdi:walk"},
 	{"car", "Car", "mdi:car"},
-	{"van", "Van", "mdi:truck"},
+	{"van", "Van/truck", "mdi:truck"},
 	{"bicycle", "Bicycle", "mdi:bicycle"},
 }
 

@@ -86,11 +86,10 @@ func Stream(ctx context.Context, addr, user, pass, streamType string, onFrame fu
 		}
 	}()
 
-	var buf []byte // the media packet being assembled
-	inPacket := false
+	var asm assembler
 	for {
 		c.nc.SetReadDeadline(time.Now().Add(20 * time.Second))
-		m, err := c.readMsg()
+		m, err := c.readMsgReuse() // used up below before the next message is read
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -103,57 +102,87 @@ func Stream(ctx context.Context, addr, user, pass, streamType string, onFrame fu
 		if m.Status != 200 && m.Status != 0 {
 			return fmt.Errorf("the camera refused the stream (status %d)", m.Status)
 		}
-		pay := m.rawPay
-		if len(m.Ext) > 0 {
-			if bytes.Contains(m.Ext, []byte("<binaryData>1</binaryData>")) {
-				// a new media packet starts here; leftovers from the previous one are padding
-				buf = buf[:0]
-				inPacket = true
+		asm.push(m.Ext, m.rawPay, c.decryptInPlace, st, onFrame)
+	}
+}
+
+var binaryDataTag = []byte("<binaryData>1</binaryData>")
+
+// assembler puts the media packets together from the messages of a stream. Its buffer is kept and reused: what is left
+// after the complete packets is moved to the start (before, the buffer was cut from the front, so it kept shrinking
+// and had to be made again – most of the memory the program used per second).
+type assembler struct {
+	buf      []byte // the media packet(s) being assembled
+	inPacket bool
+	skip     int // padding of the last packet that has not arrived yet (it comes first in the next message)
+}
+
+// push adds one message (ext = the decrypted extension, pay = the raw content; its first encryptLen bytes are
+// encrypted and decrypted here with decrypt) and calls onFrame for every complete frame. onFrame gets its own copy of
+// the frame data.
+func (a *assembler) push(ext, pay []byte, decrypt func([]byte), st *Stats, onFrame func(Frame)) {
+	enc := 0
+	if len(ext) > 0 {
+		if bytes.Contains(ext, binaryDataTag) {
+			// a new media packet starts here; leftovers from the previous one are padding
+			a.buf = a.buf[:0]
+			a.inPacket = true
+			a.skip = 0
+		}
+		if n, ok := tagInt(ext, "encryptLen"); ok && n > 0 {
+			enc = min(n, len(pay))
+		}
+	}
+	if !a.inPacket {
+		return
+	}
+	at := len(a.buf)
+	a.buf = append(a.buf, pay...)
+	if enc > 0 {
+		decrypt(a.buf[at : at+enc])
+	}
+	if debug && len(ext) > 0 {
+		p := a.buf[at:]
+		fmt.Printf("message: ext=%q pay=%d byte, start=% x\n", ext, len(p), p[:min(16, len(p))])
+	}
+	if a.skip > 0 {
+		n := min(a.skip, len(a.buf))
+		a.buf = a.buf[:copy(a.buf, a.buf[n:])]
+		a.skip -= n
+	}
+	// take out all complete packets in the buffer
+	off := 0
+	for len(a.buf)-off >= 4 {
+		n, f, done, perr := parsePacket(a.buf[off:], st)
+		if perr != nil {
+			if st != nil {
+				st.Skipped++
 			}
-			if n, ok := tagInt(m.Ext, "encryptLen"); ok && n > 0 {
-				if n > len(pay) {
-					n = len(pay)
+			a.buf = a.buf[:0]
+			a.inPacket = false
+			return
+		}
+		if !done {
+			break
+		}
+		if f != nil {
+			if st != nil {
+				st.Frames++
+				st.Bytes += int64(len(f.Data))
+				if f.Key {
+					st.KeyFrames++
 				}
-				dec := c.aesCrypt(pay[:n], false)
-				pay = append(dec, pay[n:]...)
 			}
+			onFrame(*f)
 		}
-		if !inPacket {
-			continue
-		}
-		if debug && len(m.Ext) > 0 {
-			fmt.Printf("message: ext=%q pay=%d byte, start=% x\n", m.Ext, len(pay), pay[:min(16, len(pay))])
-		}
-		buf = append(buf, pay...)
-		// take out all complete packets in the buffer
-		for {
-			n, f, done, perr := parsePacket(buf, st)
-			if perr != nil {
-				if st != nil {
-					st.Skipped++
-				}
-				buf = buf[:0]
-				inPacket = false
-				break
-			}
-			if !done {
-				break
-			}
-			if f != nil {
-				if st != nil {
-					st.Frames++
-					st.Bytes += int64(len(f.Data))
-					if f.Key {
-						st.KeyFrames++
-					}
-				}
-				onFrame(*f)
-			}
-			buf = buf[n:]
-			if len(buf) < 4 {
-				break
-			}
-		}
+		off += n
+	}
+	if off > len(a.buf) { // the padding continues in the next message
+		a.skip = off - len(a.buf)
+		off = len(a.buf)
+	}
+	if off > 0 { // (nothing to move while a big frame is still arriving)
+		a.buf = a.buf[:copy(a.buf, a.buf[off:])]
 	}
 }
 
