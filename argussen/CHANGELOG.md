@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.3
+Easier to find your way in recordings, and a little lighter – nothing to do when upgrading.
+- **Drag on the timeline and the event bar**: press on the line and drag – the time and the video follow your finger
+  (or mouse) while you drag, and play on from where you let go. A tap still jumps as before, and the event marks on the
+  timeline still open the event.
+- **The time sits on the white mark**: the time being shown (or LIVE) is now a small label right on the white line of
+  the timeline and the event bar, instead of at the top right – also on phones, which did not show it for events
+  before. It follows the mark while you drag.
+- **Number of events per day**: on the Events page each day shows how many events it had ("Today · 9 events"). The
+  number follows the chosen camera and filter, and is right also for a day that is only partly loaded.
+- **The storage page opens at once**: the expected space was worked out from the newest recordings on the drive each
+  time the page opened (about a second on a network drive). It is now measured in the background every 5 minutes.
+- **Less AI work during long events**: once the AI has confirmed an event (e.g. a person), pictures go to the AI every
+  2 seconds instead of every second while the event lasts. The start of an event is just as fast.
+
 ## 1.2.2
 Lighter, and video in Home Assistant's Mac app – nothing to do when upgrading, and nothing changes in how ArgusSen works
 or what it finds.

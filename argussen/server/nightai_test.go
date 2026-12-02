@@ -81,3 +81,24 @@ func TestDetectBoth(t *testing.T) {
 		t.Error("both failing must be an error")
 	}
 }
+
+// The night model can be switched off in the app: then the day model is used also for infrared pictures.
+func TestNightAISwitch(t *testing.T) {
+	s := newTestServer(t)
+	st := s.ev.settings
+	if st.NightAI() {
+		t.Error("without a night model, NightAI must be off")
+	}
+	s.cfg.AINight = "http://127.0.0.1:1"
+	if !st.NightAI() {
+		t.Error("a configured night model is on by default")
+	}
+	st.SetKV("ai_night", "off")
+	if st.NightAI() {
+		t.Error("switched off in the app, the night model must not be used")
+	}
+	st.SetKV("ai_night", "on")
+	if !st.NightAI() {
+		t.Error("switched on again, the night model must be used")
+	}
+}

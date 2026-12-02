@@ -117,6 +117,7 @@ func (s *Server) routes() http.Handler {
 	priv.HandleFunc("PUT /api/me/order", s.putMyOrder)
 	priv.HandleFunc("GET /api/status", s.status)
 	priv.HandleFunc("GET /api/events", s.events)
+	priv.HandleFunc("GET /api/events/count", s.countEvents)
 	priv.HandleFunc("GET /api/events/{id}/thumb.jpg", s.thumb)
 	priv.HandleFunc("GET /api/events/{id}/clip.mp4", s.clip)
 	priv.HandleFunc("POST /api/events/{id}/keep", s.keepEvent)
@@ -273,7 +274,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"user": userOf(r), "version": version, "instance": s.instanceID(), "standalone": s.cfg.Standalone,
-		"own_order": len(s.userOrder(userOf(r).ID)) > 0})
+		"own_order": len(s.userOrder(userOf(r).ID)) > 0, "package": s.cfg.AIPackage != ""})
 }
 
 // instanceID: a random id that stays the same for this ArgusSen (the Home Assistant integration recognises it by it).
@@ -394,6 +395,44 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		evs = []Event{}
 	}
 	writeJSON(w, evs)
+}
+
+// GET /api/events/count?from=&to=[&cam=a,b][&label=person][&keep=1]: how many events started in [from, to) on the
+// cameras the user may see – the app shows it for each day.
+func (s *Server) countEvents(w http.ResponseWriter, r *http.Request) {
+	u, q := userOf(r), r.URL.Query()
+	from, err1 := strconv.ParseInt(q.Get("from"), 10, 64)
+	to, err2 := strconv.ParseInt(q.Get("to"), 10, 64)
+	if err1 != nil || err2 != nil || to <= from {
+		jsonErr(w, 400, "from and to are needed")
+		return
+	}
+	cams := s.allowed(u)
+	if c := q.Get("cam"); c != "" {
+		var want []string
+		for _, x := range strings.Split(c, ",") {
+			if u.CanSee(x) {
+				want = append(want, x)
+			}
+		}
+		cams = want
+	}
+	if cams == nil {
+		cams = []string{} // nil would mean all cameras
+	}
+	label := q.Get("label")
+	for _, ch := range label {
+		if ch < 'a' || ch > 'z' {
+			jsonErr(w, 400, "unknown label")
+			return
+		}
+	}
+	n, err := s.ev.countEvents(cams, time.UnixMilli(from), time.UnixMilli(to), label, q.Get("keep") == "1")
+	if err != nil {
+		jsonErr(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, map[string]int{"count": n})
 }
 
 func (s *Server) thumb(w http.ResponseWriter, r *http.Request) {

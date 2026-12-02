@@ -99,3 +99,5 @@ v14|de eerste start
 v15|onjuiste gebruikersnaam of wachtwoord
 v16|te veel mislukte pogingen – probeer het over 15 minuten opnieuw
 v17|het huidige wachtwoord is onjuist
+84|het nachtmodel werd ingeschakeld
+85|het nachtmodel werd uitgeschakeld

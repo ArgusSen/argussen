@@ -4,7 +4,7 @@
 const NATIVE = window.ArgusApp || null;
 // Default server for the phone app: set by standard.js, which only exists in the Android build (not in the shared code).
 const STD_SERVER = window.ARGUS_STD_SERVER || '';
-const LABELS = ['Person', 'Car', 'Van', 'Bicycle', 'Motion'];   // filter values (in lower case = the event's label)
+const LABELS = ['Person', 'Car', 'Van', 'Bicycle', 'Package', 'Motion'];   // filter values (in lower case = the event's label)
 const LABEL_TEXT = { Van: 'Van/truck' };   // shown names that differ from the value (the AI cannot tell a van from a truck)
 const labelText = (n) => tr(LABEL_TEXT[n] || n);
 const DAY_MS = 86400000;
@@ -622,7 +622,8 @@ SCREENS.events = (root, p, ctx) => {
       el('button', { type: 'button', class: 'btn grey', onclick: () => setSelecting(false) }, tr('Cancel')));
   }
   // ---- drawing ----
-  const drawChips = () => chips.replaceChildren(...['All', ...LABELS, 'Protected'].map((n) =>
+  // "Package" only where ArgusSen has the package model
+  const drawChips = () => chips.replaceChildren(...['All', ...LABELS.filter((n) => n !== 'Package' || S.package), 'Protected'].map((n) =>
     el('button', { type: 'button', class: 'chip' + (st.filter === n ? ' selected' : ''), 'aria-pressed': st.filter === n ? 'true' : 'false',
       onclick: () => { const reloadNeeded = (n === 'Protected') !== (st.filter === 'Protected'); st.filter = n; keep(); drawChips(); if (reloadNeeded) reload(); else draw(); } }, labelText(n))));
   const matches = (e) => {
@@ -642,14 +643,37 @@ SCREENS.events = (root, p, ctx) => {
     return row;
   };
   // the events with a heading per day
-  const withDays = (evs, compact) => {
-    const out = [];
+  // the number of events each day (from the server, so a day that is only partly loaded is right too; with a
+  // search text only the loaded ones can be counted)
+  const dayCounts = new Map();
+  const countParams = () => (st.cam ? '&cam=' + encodeURIComponent(st.cam) : '')
+    + (st.filter === 'Protected' ? '&keep=1' : st.filter !== 'All' ? '&label=' + st.filter.toLowerCase() : '');
+  const countText = (n) => n === 1 ? tr('1 event') : tr('{n} events', { n });
+  const fillCount = (slot, d0, shownN, complete) => {
+    if (st.search.trim()) { slot.textContent = countText(shownN) + (complete ? '' : '+'); return; }
+    const key = d0 + countParams(), c = dayCounts.get(key);
+    if (c) slot.textContent = countText(c.n);
+    if (c && Date.now() - c.at < (d0 === dayStart(Date.now()) ? 15000 : 600000)) return;
+    api('/api/events/count?from=' + d0 + '&to=' + dayStart(d0 + 36 * 3600000) + countParams())
+      .then((r) => { dayCounts.set(key, { n: r.count, at: Date.now() }); slot.textContent = countText(r.count); }).catch(() => {});
+  };
+  // the day headings: [the element for the count, the day's start, events shown that day]; filled after drawing
+  const countDays = (heads, more) => heads.forEach(([slot, d0, n], i) => fillCount(slot, d0, n, i < heads.length - 1 || !more));
+  const withDays = (evs, compact, more) => {
+    const out = [], heads = [];
     let day = '';
     for (const e of evs) {
       const d = dayName(eventStart(e));
-      if (d !== day) { day = d; out.push(el('h2', { class: 'small day' }, d)); }
+      if (d !== day) {
+        day = d;
+        const slot = el('span', { class: 'dayCount' });
+        heads.push([slot, dayStart(eventStart(e)), 0]);
+        out.push(el('h2', { class: 'small day' }, d, slot));
+      }
+      heads[heads.length - 1][2]++;
       out.push(item(e, evs, compact));
     }
+    countDays(heads, more);
     return out;
   };
   const moreButton = (key) => el('button', { type: 'button', class: 'moreBtn', onclick: async (ev) => { ev.target.disabled = true; await load(key, true); draw(); } }, tr('Load older events'));
@@ -664,12 +688,17 @@ SCREENS.events = (root, p, ctx) => {
       ...S.cams.map((c) => el('button', { type: 'button', class: 'chip tlvKey' + (st.cam === c.id ? ' selected' : ''),
       style: '--c:' + camColour(c.id), 'aria-pressed': st.cam === c.id ? 'true' : 'false',
       onclick: () => { st.cam = st.cam === c.id ? '' : c.id; keep(); drawCamSel(); reload(); } }, el('span', { class: 'tlvDot' }), c.name)));
-    const rows = [];
+    const rows = [], heads = [];
     let day = '', prev = null, lastSide = null; // lastSide: the side of the card just above (null after a day or a pause)
     for (const e of evs) {
       const d = dayName(eventStart(e));
-      if (d !== day) { day = d; prev = null; lastSide = null; rows.push(el('div', { class: 'tlvDay' }, el('span', {}, d))); }
-      else if (prev && eventStart(prev) - eventEnd(e) > 3600000) { lastSide = null; rows.push(el('div', { class: 'tlvGap' }, el('span', {}, tr('{d} without events', { d: gapText(eventStart(prev) - eventEnd(e)) })))); }
+      if (d !== day) {
+        day = d; prev = null; lastSide = null;
+        const slot = el('small', { class: 'tlvCount' });
+        heads.push([slot, dayStart(eventStart(e)), 0]);
+        rows.push(el('div', { class: 'tlvDay' }, el('span', {}, d), slot));
+      } else if (prev && eventStart(prev) - eventEnd(e) > 3600000) { lastSide = null; rows.push(el('div', { class: 'tlvGap' }, el('span', {}, tr('{d} without events', { d: gapText(eventStart(prev) - eventEnd(e)) })))); }
+      heads[heads.length - 1][2]++;
       const left = lastSide === null ? true : !lastSide; // every other card on the other side
       const card = el('div', { class: 'tlvCard' }, item(e, evs, true, { lazy: true }));
       const side = el('div', { class: 'tlvSide ' + (left ? 'left' : 'right') }, ...(left ? [card, el('span', { class: 'tlvLink' })] : [el('span', { class: 'tlvLink' }), card]));
@@ -681,6 +710,7 @@ SCREENS.events = (root, p, ctx) => {
       prev = e;
     }
     if (!rows.length) rows.push(el('p', { class: 'empty' }, st.filter === 'Protected' ? tr('No protected events') : tr('No events match the filter')));
+    countDays(heads, L.more);
     return el('div', { class: 'tlvWrap' }, S.cams.length > 1 ? legend : null, el('div', { class: 'tlv' }, ...rows), L.more ? moreButton(key) : null);
   }
   function draw() {
@@ -688,7 +718,7 @@ SCREENS.events = (root, p, ctx) => {
     const L = lists[key] || { items: [], more: false };
     const shown = L.items.filter(matches);
     if (wide.matches && S.opt.timeAxis) { list.replaceChildren(timelineView(shown, L, key)); return; } // the choice is in General
-    list.replaceChildren(...(shown.length ? withDays(shown, false) : [el('p', { class: 'empty' }, st.filter === 'Protected' ? tr('No protected events') : L.items.length || st.cam || st.day !== null ? tr('No events match the filter') : tr('No events yet'))]),
+    list.replaceChildren(...(shown.length ? withDays(shown, false, L.more) : [el('p', { class: 'empty' }, st.filter === 'Protected' ? tr('No protected events') : L.items.length || st.cam || st.day !== null ? tr('No events match the filter') : tr('No events yet'))]),
       ...(L.more ? [moreButton(key)] : []));
   }
   const relayout = () => draw();
@@ -929,6 +959,15 @@ function newPlayer(c, ctx) {
     }
     return hls && hls.playingDate ? hls.playingDate.getTime() : null;
   };
+  // seek to a wall-clock time if it is inside what is loaded (false = not loaded – the caller loads it)
+  A.seekTo = (t) => {
+    const now = A.at();
+    if (!now) return false;
+    const ct = video.currentTime + (t - now) / 1000, sk = video.seekable;
+    if (!sk.length || ct < sk.start(0) || ct > sk.end(sk.length - 1)) return false;
+    video.currentTime = ct;
+    return true;
+  };
   // the box the video actually fills (object-fit: contain)
   A.rect = () => {
     const bw = box.clientWidth, bh = box.clientHeight, vw = video.videoWidth || c.width, vh = video.videoHeight || c.height;
@@ -972,6 +1011,57 @@ function newPlayer(c, ctx) {
   A.buttons = buttons;
   ctx.cleanup.push(() => { A.stop(); setFullscreen(false); });
   return A;
+}
+
+// placeTimeTag: the time shown just above the white mark of a time line (clamped so it never goes past the ends)
+// – the hour numbers or end times above the line that it covers are hidden meanwhile.
+function placeTimeTag(tag, bar, percent) {
+  const W = bar.clientWidth, w = tag.offsetWidth;
+  if (!W || !w) { tag.style.left = percent + '%'; return; }
+  const x = Math.max(w / 2, Math.min(W - w / 2, percent / 100 * W));
+  tag.style.left = x + 'px';
+  const axis = bar.previousElementSibling;
+  if (!axis || !axis.classList.contains('tl-axis')) return;
+  const b = bar.getBoundingClientRect(), left = b.left + x - w / 2 - 4, right = b.left + x + w / 2 + 4;
+  for (const n of axis.children) {
+    const r = n.getBoundingClientRect();
+    n.style.visibility = r.right > left && r.left < right ? 'hidden' : '';
+  }
+}
+
+// dragOnBar: press on a time line (or its white mark) and drag. onStart() when pressed, onMove(fraction 0–1) while
+// moving (also at once where it was pressed), onEnd(fraction) when let go – a tap without moving is a press and a
+// release. Buttons on the line (the event marks) keep their own click.
+function dragOnBar(bar, onStart, onMove, onEnd) {
+  const frac = (e) => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+  bar.addEventListener('pointerdown', (ev) => {
+    if (ev.button > 0 || ev.target.closest('button')) return;
+    ev.preventDefault();
+    try { bar.setPointerCapture(ev.pointerId); } catch (e) { /* */ }
+    bar.classList.add('dragging');
+    onStart();
+    onMove(frac(ev));
+    const move = (e) => onMove(frac(e));
+    const up = (e) => {
+      bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up);
+      bar.classList.remove('dragging');
+      onEnd(frac(e));
+    };
+    bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+  });
+}
+
+// follower: lets the video follow a time being dragged – at most one seek at a time (the next waits until the
+// picture has come), so a fast drag does not pile up seeks.
+function follower(A) {
+  let want = null, last = 0, timer = null;
+  const step = () => {
+    timer = null;
+    if (want === null) return;
+    if (A.video.seeking || Date.now() - last < 120) { timer = setTimeout(step, 60); return; }
+    last = Date.now(); A.seekTo(want); want = null;
+  };
+  return (t) => { want = t; if (!timer) step(); };
 }
 
 // wheelStepper: whole steps from the mouse wheel – one per notch of a mouse; a touchpad's small movements add up.
@@ -1093,7 +1183,7 @@ SCREENS.camera = (root, p, ctx) => {
   } }, ...S.cams.map((k) => el('option', { value: k.id }, k.name)));
   camPick.value = c.id;
   camPick.hidden = S.cams.length < 2;
-  const badge = el('span');
+  const badge = el('span', { class: 'tlTime' }); // the time being shown, on the white mark of the timeline
   const A = newPlayer(c, ctx);
   const sd = el('button', { type: 'button', class: 'small-btn' }, 'SD');
   const hd = el('button', { type: 'button', class: 'small-btn' }, 'HD');
@@ -1223,11 +1313,11 @@ SCREENS.camera = (root, p, ctx) => {
   wide.addEventListener('change', redrawList);
   root.classList.add('camScreen');
   ctx.cleanup.push(() => { ro.disconnect(); wide.removeEventListener('change', fitVideo); wide.removeEventListener('change', redrawList); root.classList.remove('camScreen'); });
-  root.append(topBar(c.name, { back: true, right: [badge] }), camFit,
+  root.append(topBar(c.name, { back: true }), camFit,
     el('div', { class: 'page under-player' }, ptzSection,
       el('section', { class: 'tl' },
         el('div', { class: 'heading tlRow' }, camPick, ptzInline, el('div', { class: 'chips tlChoices' }, days, toLive)), axisEl, bar,
-        el('p', { class: 'hint' }, MOUSE ? tr('Coloured = recorded · orange = event · click the line to seek') : tr('Coloured = recorded · orange = event · tap the line to seek')), dateInput),
+        el('p', { class: 'hint' }, MOUSE ? tr('Coloured = recorded · orange = event · click or drag on the line to seek') : tr('Coloured = recorded · orange = event · tap or drag on the line to seek')), dateInput),
       el('div', { class: 'content' }, el('h2', { class: 'small' }, tr('Events this day')), eventList)));
 
   function drawBadge() {
@@ -1237,6 +1327,7 @@ SCREENS.camera = (root, p, ctx) => {
     sd.classList.toggle('selected', !st.hd); hd.classList.toggle('selected', st.hd);
     toLive.hidden = st.at === null;
     speedCtl.setLive(st.at === null);
+    moveHead();
   }
   async function play() {
     A.overlay.replaceChildren();
@@ -1280,7 +1371,7 @@ SCREENS.camera = (root, p, ctx) => {
     for (const [a, b] of tl.main) items.push(el('div', { class: 'opt hd', style: `left:${pct(a)}%;width:${Math.max(0.2, pct(b) - pct(a))}%` }));
     for (const e of tl.events) items.push(el('button', { type: 'button', class: 'hm', style: `left:${pct(eventStart(e))}%`, 'aria-label': tr('Event') + ' ' + fmtTime(eventStart(e)) + ' ' + eventLabel(e),
       onclick: (ev) => { ev.stopPropagation(); go('playback', { id: e.id, list: tl.events.map((x) => x.id), ev: e }); } }));
-    items.push(head);
+    items.push(head, badge);
     bar.replaceChildren(...items);
     const evs = tl.events.slice().reverse ? tl.events.slice() : [];
     // a PC: rows with a picture in the column on the right; a phone: the short list under the timeline (less data)
@@ -1292,12 +1383,23 @@ SCREENS.camera = (root, p, ctx) => {
     const t = scrub !== null ? scrub : st.at === null ? Date.now() : (A.at() || st.at);
     head.style.left = pct(t) + '%';
     head.hidden = t < st.day || t > st.day + DAY_MS;
+    placeTimeTag(badge, bar, pct(t));
   }
-  bar.addEventListener('click', (ev) => {
-    const r = bar.getBoundingClientRect();
-    const t = Math.round(st.day + (ev.clientX - r.left) / r.width * DAY_MS);
-    if (t > Date.now() - 30000) { st.at = null; } else st.at = t;
-    play();
+  // tap or drag on the line: the white mark and the time follow the finger, and the video follows as long as the
+  // time is in what is loaded (3 hours ahead); otherwise it is loaded when let go
+  const followTL = follower(A);
+  let wasPlaying = false;
+  dragOnBar(bar, () => { wasPlaying = st.at !== null && !A.video.paused; if (wasPlaying) A.video.pause(); }, (f) => {
+    const t = Math.round(Math.min(st.day + f * DAY_MS, Date.now()));
+    scrub = t; moveHead(); drawBadge();
+    if (st.at !== null && t <= Date.now() - 30000) followTL(t);
+  }, () => {
+    const t = scrub; scrub = null;
+    if (t === null) return;
+    if (t > Date.now() - 30000) { st.at = null; play(); return; }
+    const was = st.at;
+    st.at = t;
+    if (was !== null && A.seekTo(t)) { if (wasPlaying) A.video.play().catch(() => {}); drawBadge(); moveHead(); } else play();
   });
   // the mouse wheel on the line: 1 minute per step (up = later, down = earlier); the video is loaded once the wheel stops
   const wheelStep = wheelStepper();
@@ -1389,11 +1491,13 @@ SCREENS.playback = async (root, p, ctx) => {
     if (cur) cur.scrollIntoView({ block: 'center' });
   };
   wideP.addEventListener('change', fillSide);
-  // the time being played, as on the timeline (top right)
-  const badge = el('span');
-  const drawBadge = () => {
-    const t = A.at() || start;
+  // the time being played, on the white mark (as on the timeline)
+  const badge = el('span', { class: 'tlTime' });
+  bar.append(badge);
+  const drawBadge = (at) => {
+    const t = at || A.at() || start;
     badge.replaceChildren(el('span', { class: 'timeBadge' }, (dayStart(t) === dayStart(Date.now()) ? '' : new Date(t).toLocaleDateString(LOC, { day: 'numeric', month: 'short' }) + ' ') + fmtTime(t, true)));
+    placeTimeTag(badge, bar, Math.max(0, Math.min(100, (t - from) / (until - from) * 100)));
   };
   drawBadge();
   const pc = wideP.matches;
@@ -1418,7 +1522,7 @@ SCREENS.playback = async (root, p, ctx) => {
     const actions = [protect, chipBtn(ICON.download, tr('Download video'), () => downloadEvent(e, say))];
     if (S.user && S.user.admin) actions.push(chipBtn(ICON.trash, tr('Delete'), async () => { try { if (await deleteEvent(e)) back(); } catch (err) { say(err.message); } }));
     bar.style.height = '';
-    root.append(topBar(c.name, { back: true, right: [badge] }), fit,
+    root.append(topBar(c.name, { back: true }), fit,
       el('section', { class: 'tl under-player pbPanel' },
         // one row, like the camera menu and the days on the timeline: play buttons and what was found | protect,
         // download, delete, live, timeline (the date and length are in the badge at the top and the marked event on the right)
@@ -1434,7 +1538,7 @@ SCREENS.playback = async (root, p, ctx) => {
             el('button', { type: 'button', class: 'chip', onclick: () => go('camera', { cam: c.id }) }, tr('Live')),
             el('button', { type: 'button', class: 'chip', onclick: () => go('camera', { cam: c.id, at: start }) }, tr('Timeline')))),
         el('div', { class: 'tl-axis' }, el('span', {}, fmtTime(from, true)), el('span', {}, fmtTime(until, true))), bar,
-        el('p', { class: 'hint' }, tr(MOUSE ? 'Orange = the event · {f} s before and {e} s after are included · click to seek' : 'Orange = the event · {f} s before and {e} s after are included · tap to seek', { f: preS, e: postS }), status)), side);
+        el('p', { class: 'hint' }, tr(MOUSE ? 'Orange = the event · {f} s before and {e} s after are included · click or drag to seek' : 'Orange = the event · {f} s before and {e} s after are included · tap or drag to seek', { f: preS, e: postS }), status)), side);
     fillSide();
   } else {
     root.append(topBar(c.name, { back: true, under: dayName(start) + ' ' + fmtTime(start, true) + ' · ' + duration(endT - start) }), fit,
@@ -1445,7 +1549,7 @@ SCREENS.playback = async (root, p, ctx) => {
         el('button', { type: 'button', class: 'filled', 'aria-label': tr('Older event'), html: ICON.next, disabled: idx < 0 || idx >= list.length - 1, style: idx < 0 || idx >= list.length - 1 ? 'opacity:.35' : '', onclick: () => neighbours(1) })),
       el('div', { class: 'tl under-player fixed', style: 'background:none' },
         el('div', { class: 'tl-axis' }, el('span', {}, fmtTime(from, true)), el('span', {}, fmtTime(until, true))), bar,
-        el('p', { class: 'hint' }, tr(MOUSE ? 'Orange = the event · {f} s before and {e} s after are included · click to seek' : 'Orange = the event · {f} s before and {e} s after are included · tap to seek', { f: preS, e: postS }))),
+        el('p', { class: 'hint' }, tr(MOUSE ? 'Orange = the event · {f} s before and {e} s after are included · click or drag to seek' : 'Orange = the event · {f} s before and {e} s after are included · tap or drag to seek', { f: preS, e: postS }))),
       el('div', { class: 'under-player details' },
         el('div', { class: 'content' },
           el('h2', { class: 'small' }, tr('Detected')),
@@ -1463,11 +1567,18 @@ SCREENS.playback = async (root, p, ctx) => {
   A.video.addEventListener('pause', () => { playBtn.innerHTML = ICON.play; playBtn.setAttribute('aria-label', tr('Play')); });
   const speedCtl = speedControl(A, st, ctx);
   A.buttons.append(speedCtl.el);
-  bar.addEventListener('click', (ev) => {
-    const r = bar.getBoundingClientRect();
-    const t = from + (ev.clientX - r.left) / r.width * (until - from);
-    const nowT = A.at();
-    if (nowT) A.video.currentTime = Math.max(0, A.video.currentTime + (t - nowT) / 1000);
+  // tap or drag on the bar: the white mark, the clock and the video follow the finger
+  const followEv = follower(A);
+  let wasPlayingEv = false, draggingEv = false;
+  dragOnBar(bar, () => { draggingEv = true; wasPlayingEv = !A.video.paused; A.video.pause(); }, (f) => {
+    const t = from + f * (until - from);
+    head.style.left = f * 100 + '%'; A.clock.textContent = fmtTime(t, true); drawBadge(t);
+    followEv(t);
+  }, (f) => {
+    draggingEv = false;
+    const t = from + f * (until - from), nowT = A.at();
+    if (!A.seekTo(t) && nowT) A.video.currentTime = Math.max(0, A.video.currentTime + (t - nowT) / 1000);
+    if (wasPlayingEv) A.video.play().catch(() => {});
   });
   // the mouse wheel on the bar: 10 seconds per step (up = later, down = earlier)
   const wheelStep = wheelStepper();
@@ -1483,6 +1594,7 @@ SCREENS.playback = async (root, p, ctx) => {
   A.video.addEventListener('timeupdate', () => {
     const t = A.at();
     if (!t) return;
+    if (draggingEv) return; // the finger decides where the mark is
     A.clock.textContent = fmtTime(t, true);
     drawBadge();
     head.style.left = Math.max(0, Math.min(100, (t - from) / (until - from) * 100)) + '%';
@@ -1772,6 +1884,20 @@ function retentionBox(d, gb) {
       if (d.used_gb >= 0) usedText.textContent = maxGB > 0 ? tr('ArgusSen uses {used} of {max}.', { used: gb(d.used_gb), max: gb(maxGB) }) : tr('ArgusSen uses {used}.', { used: gb(d.used_gb) });
       showEst(r.estimate_gb || 0);
     }), limitStatus);
+  // right after a start, ArgusSen's own use is still being measured in the background – shown when it is ready
+  if (d.used_pending) {
+    usedText.textContent = tr('Measuring how much space ArgusSen uses …');
+    const again = async (n) => {
+      await new Promise((ok) => setTimeout(ok, 5000));
+      if (!usedText.isConnected) return;
+      try {
+        const x = await api('/api/admin/storage');
+        if (x.used_gb >= 0) { d.used_gb = x.used_gb; usedText.textContent = maxGB > 0 ? tr('ArgusSen uses {used} of {max}.', { used: gb(d.used_gb), max: gb(maxGB) }) : tr('ArgusSen uses {used}.', { used: gb(d.used_gb) }); return; }
+      } catch (e) { /* */ }
+      if (n < 24) again(n + 1);
+    };
+    again(0);
+  }
   return el('div', { style: 'margin-top:16px;display:flex;flex-direction:column;gap:10px' },
     limitBox,
     el('h2', { class: 'small', style: 'margin-top:8px' }, tr('Keep recordings')), defText,
@@ -1888,6 +2014,15 @@ SCREENS.set_general = (root) => {
     api('/api/admin/ha').then((o) => haImg.replaceChildren(toggleButton(tr('Camera images in Home Assistant'),
       tr('A still image of each camera and the latest event are sent via MQTT. Everybody with access to the MQTT broker can see them.'), o.images,
       async (t) => { try { await api('/api/admin/ha', { method: 'PUT', body: { images: t } }); } catch (e) { alert(e.message); } }))).catch(() => {});
+    // the night model (only when the server has one): much CPU while there is motion in the dark
+    const nightAI = el('div');
+    content.append(nightAI);
+    api('/api/admin/ai').then((o) => {
+      if (!o.night_available) return;
+      nightAI.replaceChildren(el('h2', { class: 'small', style: 'margin-top:8px' }, 'AI'), toggleButton(tr('AI model for the night'),
+        tr('A bigger model for infrared pictures: finds more people in the dark, but uses much more CPU while there is motion. Off = the day model is used day and night.'), o.night,
+        async (t) => { try { await api('/api/admin/ai', { method: 'PUT', body: { night: t } }); } catch (e) { alert(e.message); } }));
+    }).catch(() => {});
   } else {
     content.append(el('h2', { class: 'small' }, tr('Language in the app on this device')), deviceSelect);
   }
@@ -2656,7 +2791,7 @@ async function haLogin() {
   try {
     const r = await fetch(S.server + '/api/me', { cache: 'no-store' });
     if (!r.ok) return false;
-    S.user = (await r.json()).user; S.ha = true;
+    const me = await r.json(); S.user = me.user; S.ha = true; S.package = !!me.package;
     return true;
   } catch (e) { return false; }
 }
@@ -2691,7 +2826,7 @@ async function syncLanguage() {
 async function start() {
   if (!S.token && !(await haLogin())) { go((await setupNeeded()) ? 'setup' : 'login', {}, true); return; }
   NATIVE && NATIVE.login(S.server, S.token);
-  try { const me = await api('/api/me'); S.user = me.user; S.standalone = !!me.standalone; save('user', S.user); } catch (e) { if (e instanceof AuthError) return; }
+  try { const me = await api('/api/me'); S.user = me.user; S.standalone = !!me.standalone; S.package = !!me.package; save('user', S.user); } catch (e) { if (e instanceof AuthError) return; }
   if (await syncLanguage()) return;
   await fetchCameras();
   go('overview', {}, true);

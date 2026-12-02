@@ -99,3 +99,5 @@ v14|første start
 v15|forkert brugernavn eller adgangskode
 v16|for mange forkerte forsøg – prøv igen om 15 minutter
 v17|den nuværende adgangskode er forkert
+84|natmodellen blev slået til
+85|natmodellen blev slået fra

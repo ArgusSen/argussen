@@ -100,6 +100,15 @@ var haObjects = []struct{ label, name, icon string }{
 	{"bicycle", "Bicycle", "mdi:bicycle"},
 }
 
+// objects: the objects shown in Home Assistant – "package" only when there is a package model.
+func (h *haBridge) objects() []struct{ label, name, icon string } {
+	out := haObjects
+	if h.s.cfg.AIPackage != "" {
+		out = append(append(out[:0:0], haObjects...), struct{ label, name, icon string }{"package", "Package", "mdi:package-variant-closed"})
+	}
+	return out
+}
+
 // mqttBase is the start of all ArgusSen MQTT topics (state, commands, images).
 const mqttBase = "argussen"
 
@@ -147,7 +156,7 @@ func (h *haBridge) discovery() {
 			cmps["camera"] = map[string]any{"platform": "camera"}
 			cmps["latest_event_image"] = map[string]any{"platform": "image"}
 		}
-		for _, o := range haObjects {
+		for _, o := range h.objects() {
 			cmps[o.label] = map[string]any{"platform": "binary_sensor", "unique_id": u + o.label, "name": hn(o.name),
 				"device_class": "motion", "icon": o.icon, "state_topic": t + o.label,
 				"default_entity_id": "binary_sensor.argussen_" + id + "_" + o.label}
@@ -202,7 +211,7 @@ func (h *haBridge) connected() {
 	// latest event per camera (survives a restart of ArgusSen). The objects start as "off" – an event in the
 	// database without an end may come from a restart in the middle of the event; ongoing ones update on the next AI hit.
 	for _, id := range h.s.camIDs() {
-		for _, o := range haObjects {
+		for _, o := range h.objects() {
 			h.pubState(mqttBase+"/"+id+"/"+o.label, "OFF", true)
 		}
 		if l, err := h.s.ev.ListEvents([]string{id}, time.Now().Add(time.Minute), 1); err == nil && len(l) > 0 {
@@ -246,7 +255,7 @@ func (h *haBridge) sendEvent(e Event, force, fromDB bool) {
 		open = false // never closed (ArgusSen restarted in the middle of the event)
 	}
 	if !fromDB {
-		for _, o := range haObjects {
+		for _, o := range h.objects() {
 			h.pubState(t+o.label, onOff(open && contains(e.Labels, o.label)), force)
 		}
 	}

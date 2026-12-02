@@ -479,3 +479,13 @@ s66|alleen beheerders kunnen de opgeslagen posities wijzigen
 s67|geef de positie een naam (hoogstens 30 tekens)
 s68|de camera kan niet draaien
 s69|onbekend PTZ-commando
+430|Pakket
+431|AI-model voor de nacht
+432|Een groter model voor infraroodbeelden: vindt meer personen in het donker, maar gebruikt veel meer CPU zolang er beweging is. Uit = het dagmodel wordt dag en nacht gebruikt.
+433|Meten hoeveel ruimte ArgusSen gebruikt …
+434|Gekleurd = opgenomen · oranje = gebeurtenis · klik of sleep op de lijn om te spoelen
+435|Gekleurd = opgenomen · oranje = gebeurtenis · tik of sleep op de lijn om te spoelen
+436|Oranje = de gebeurtenis · {f} s ervoor en {e} s erna zijn inbegrepen · klik of sleep om te spoelen
+437|Oranje = de gebeurtenis · {f} s ervoor en {e} s erna zijn inbegrepen · tik of sleep om te spoelen
+438|1 gebeurtenis
+439|{n} gebeurtenissen

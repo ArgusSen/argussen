@@ -42,6 +42,8 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/admin/storage/limit", s.admin(s.putStorageLimit))
 	mux.HandleFunc("GET /api/admin/ha", s.admin(s.getHAOptions))
 	mux.HandleFunc("PUT /api/admin/ha", s.admin(s.putHAOptions))
+	mux.HandleFunc("GET /api/admin/ai", s.admin(s.getAIOptions))
+	mux.HandleFunc("PUT /api/admin/ai", s.admin(s.putAIOptions))
 }
 
 func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {
@@ -709,6 +711,31 @@ func (s *Server) putHAOptions(w http.ResponseWriter, r *http.Request) {
 		s.haRefresh("") // the image entities are added or removed in Home Assistant
 	}
 	writeJSON(w, s.haOptionsOut())
+}
+
+// GET/PUT /api/admin/ai {night_available, night}: switch the night model on/off (only when one is configured).
+func (s *Server) aiOptionsOut() map[string]bool {
+	return map[string]bool{"night_available": s.cfg.AINight != "", "night": s.ev.settings.NightAI()}
+}
+
+func (s *Server) getAIOptions(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.aiOptionsOut()) }
+
+func (s *Server) putAIOptions(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Night *bool `json:"night"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Night != nil {
+		s.ev.settings.SetKV("ai_night", map[bool]string{true: "on", false: "off"}[*in.Night])
+		if *in.Night {
+			log.Printf("the night model was switched on")
+		} else {
+			log.Printf("the night model was switched off")
+		}
+	}
+	writeJSON(w, s.aiOptionsOut())
 }
 
 type userIn struct {

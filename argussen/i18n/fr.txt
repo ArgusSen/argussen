@@ -479,3 +479,13 @@ s66|seuls les administrateurs peuvent modifier les positions enregistrées
 s67|donnez un nom à la position (30 caractères au plus)
 s68|la caméra ne peut pas être orientée
 s69|commande PTZ inconnue
+430|Colis
+431|Modèle d'IA pour la nuit
+432|Un modèle plus grand pour les images infrarouges : trouve plus de personnes dans l'obscurité, mais utilise beaucoup plus de CPU pendant les mouvements. Désactivé = le modèle de jour est utilisé jour et nuit.
+433|Mesure de l'espace utilisé par ArgusSen …
+434|Coloré = enregistré · orange = événement · cliquez ou faites glisser sur la ligne pour naviguer
+435|Coloré = enregistré · orange = événement · touchez ou faites glisser sur la ligne pour naviguer
+436|Orange = l'événement · {f} s avant et {e} s après sont inclus · cliquez ou faites glisser pour naviguer
+437|Orange = l'événement · {f} s avant et {e} s après sont inclus · touchez ou faites glisser pour naviguer
+438|1 événement
+439|{n} événements

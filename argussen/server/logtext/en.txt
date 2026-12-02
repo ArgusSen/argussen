@@ -100,3 +100,5 @@ v14|the first start
 v15|wrong username or password
 v16|too many failed attempts – try again in 15 minutes
 v17|the current password is wrong
+84|the night model was switched on
+85|the night model was switched off

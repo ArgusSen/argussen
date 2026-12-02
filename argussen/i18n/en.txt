@@ -480,3 +480,13 @@ s66|only administrators can change the saved positions
 s67|give the position a name (at most 30 characters)
 s68|the camera cannot turn
 s69|unknown PTZ command
+430|Package
+431|AI model for the night
+432|A bigger model for infrared pictures: finds more people in the dark, but uses much more CPU while there is motion. Off = the day model is used day and night.
+433|Measuring how much space ArgusSen uses …
+434|Coloured = recorded · orange = event · click or drag on the line to seek
+435|Coloured = recorded · orange = event · tap or drag on the line to seek
+436|Orange = the event · {f} s before and {e} s after are included · click or drag to seek
+437|Orange = the event · {f} s before and {e} s after are included · tap or drag to seek
+438|1 event
+439|{n} events

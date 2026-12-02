@@ -55,8 +55,18 @@ func (s *Settings) masks(cam string, bw, bh int) *camMasks {
 	return m
 }
 
-// aiObjects: the objects the AI can find (person, car, van, bicycle).
+// aiObjects: the objects the AI can find (person, car, van, bicycle – and package when there is a package model).
 func (s *Settings) aiObjects() []string {
+	out := s.labelObjects()
+	if s.cfg.AIPackage != "" {
+		out = append(out, "package")
+		sort.Strings(out)
+	}
+	return out
+}
+
+// labelObjects: the objects of the main AI server (person, car, van, bicycle).
+func (s *Settings) labelObjects() []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, v := range s.cfg.Labels {
@@ -79,7 +89,7 @@ func (s *Settings) allObjects() []string {
 }
 
 func (s *Settings) defaults() CamSettings {
-	objs := s.aiObjects()
+	objs := s.labelObjects() // "package" is never on by default – it is chosen per camera (a front door)
 	if s.cfg.BlueOnyx == "" {
 		objs = []string{"motion"} // without AI: events from motion
 	}
@@ -142,7 +152,7 @@ func (s *Settings) Set(cam string, cs CamSettings) error {
 	if cs.MinConfidence < 30 || cs.MinConfidence > 95 {
 		return fmt.Errorf("AI confidence must be 30–95 %%")
 	}
-	valid := map[string]bool{"motion": true} // AI objects stay valid, also while the AI is switched off
+	valid := map[string]bool{"motion": true, "package": true} // AI objects stay valid, also while the AI is switched off
 	for _, o := range s.aiObjects() {
 		valid[o] = true
 	}
@@ -194,6 +204,10 @@ func (s *Settings) labels(cs CamSettings) map[string]string {
 	}
 	return out
 }
+
+// NightAI: whether the night model (ai_night) is used for infrared pictures – it can be switched off in the app,
+// since a big night model uses much CPU while there is motion (then the day model is used day and night).
+func (s *Settings) NightAI() bool { return s.cfg.AINight != "" && s.GetKV("ai_night") != "off" }
 
 // Home mode: set by Home Assistant (the phone at home/away) and stored so it survives a restart.
 func (s *Settings) initMode() {

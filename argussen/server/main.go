@@ -100,6 +100,7 @@ func main() {
 	go srv.watchStorage()
 	go runRetention(ctx, cfg, ev)
 	go srv.measureUsage(ctx)
+	go srv.measureMinuteSizes(ctx)
 	go srv.guardDisks(ctx)
 	go srv.ensureUpdateEntity(ctx)
 	startHA(ctx, srv)

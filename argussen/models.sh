@@ -7,6 +7,10 @@ declare -A MODELS=(
   [rf-detr-s]="xnorpx/rf-detr 5deb550b9ebc2d24c0a1872a2af50692936eef4e rf-detr 1c695bf4060952f68a39e5f1e4d613f00d1acda20818144287d4c2cb920239a4 17931822374d2a8143d97f5f875d9aa7d339624925669c490586226b8b79bec2"
   [rf-detr-m]="xnorpx/rf-detr 5deb550b9ebc2d24c0a1872a2af50692936eef4e rf-detr 53c8e6e9960784e34d42cb71cdd19014585a52012b293d8d4db6dde73c333eda 17931822374d2a8143d97f5f875d9aa7d339624925669c490586226b8b79bec2"
   [rt-detrv2-m]="xnorpx/rt-detr2-onnx c7d9ed2f629cc8279ea0f6b84e1a86f7b82f0795 rt-detrv2 a3a7bc94da99678f788f35aeb6078e1045f4f038b266316e769c09fb51abc62d ed029ee87019fa769269fcff15eda24a15c17dcea42b70f4dd0e3ab744503e7d"
+  # ArgusSen's own package model (RF-DETR nano trained on public CC BY 4.0 data, one class "package"; round 3 2026-12-01: also packages seen from above).
+  # NOT on Hugging Face yet: until it is, the two files must be placed in the models folder by hand (the checksums
+  # are still checked).
+  [package]="ArgusSen/package-model unpublished rf-detr 4f44fdb81c1d69d594cfa2b571d25038f9435158a923dd71c3899a977d817c8d 45f5719131aaab95a682440506e6c94bcd0b0f8247ae03cb86b6f5adc1ff7279"
 )
 # Blue Onyx's own name for each model type (in its config file)
 declare -A BLUE_ONYX_TYPE=([rf-detr]=RfDetr [rt-detrv2]=RtDetrv2)
@@ -28,7 +32,7 @@ download_model() {
   fi
 }
 
-# start_builtin_ai <model> <models-dir> [port] [other model to keep]: downloads the model (if needed) and runs Blue Onyx
+# start_builtin_ai <model> <models-dir> [port] [other models to keep, space separated]: downloads the model (if needed) and runs Blue Onyx
 # on 127.0.0.1:<port> (default 32168), restarted if it stops. Returns 1 if the model could not be downloaded.
 # A second model (e.g. one for the night) runs as its own process on another port; each process gets its own config file,
 # because Blue Onyx otherwise keeps settings in a shared file next to its program and mixes them up (e.g. the model type).
@@ -44,21 +48,15 @@ start_builtin_ai() {
   download_model "${dir}/${model}.onnx" "${base}/${model}.onnx" "${sum_onnx}" || ok=0
   download_model "${dir}/${model}.yaml" "${base}/${model}.yaml" "${sum_yaml}" || ok=0
   # models that are no longer used are removed (they can be downloaded again)
-  if [ -n "${keep}" ]; then
-    find "${dir}" -maxdepth 1 -type f ! -name "${model}.*" ! -name "${keep}.*" ! -name "blue_onyx_*.json" -delete
-  else
-    find "${dir}" -maxdepth 1 -type f ! -name "${model}.*" ! -name "blue_onyx_*.json" -delete
-  fi
+  local not=(! -name "${model}.*") k
+  for k in ${keep}; do not+=(! -name "${k}.*"); done
+  find "${dir}" -maxdepth 1 -type f "${not[@]}" ! -name "blue_onyx_*.json" -delete
   [ "${ok}" = 1 ] || return 1
   # Blue Onyx only uses the model's file name and looks for it next to its own program – otherwise it downloads its own
   # copy from Hugging Face (without our fixed revision and checksum) and copies it in at every start. Links to the
   # checked files make it use exactly those. If a link cannot be made, Blue Onyx still works as before.
   local ai=/opt/argus/ai f
-  if [ -n "${keep}" ]; then
-    find "${ai}" -maxdepth 1 \( -name '*.onnx' -o -name '*.yaml' \) ! -name "${model}.*" ! -name "${keep}.*" -delete || true
-  else
-    find "${ai}" -maxdepth 1 \( -name '*.onnx' -o -name '*.yaml' \) ! -name "${model}.*" -delete || true
-  fi
+  find "${ai}" -maxdepth 1 \( -name '*.onnx' -o -name '*.yaml' \) "${not[@]}" -delete || true
   for f in "${model}.onnx" "${model}.yaml"; do
     ln -sfn "${dir}/${f}" "${ai}/${f}" || log_error "Could not link ${f} for the AI – it downloads its own copy"
   done

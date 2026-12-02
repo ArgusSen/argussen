@@ -105,16 +105,18 @@ func (c *Camera) urlFor(stream, proto string) string {
 }
 
 type Config struct {
-	Storage           string            `json:"storage"`       // recording folder (e.g. on a NAS)
-	Data              string            `json:"data"`          // local folder (database)
-	Listen            string            `json:"listen"`        // e.g. ":8080"
-	BlueOnyx          string            `json:"blueonyx"`      // AI server (CodeProject.AI API, e.g. Blue Onyx): http://192.168.1.10:32168 – empty = no AI
-	AINight           string            `json:"ai_night"`      // AI server with a model for the night (infrared pictures) – empty = the same as blueonyx
-	AINightBoth       bool              `json:"ai_night_both"` // at night ask both blueonyx and ai_night and use what either finds
-	SubDays           int               `json:"sub_days"`      // 24/7 sub stream
-	MainHours         int               `json:"main_hours"`    // full resolution without an event
-	EventDays         int               `json:"event_days"`    // events + full resolution around them
-	Labels            map[string]string `json:"labels"`        // AI server label -> shown name
+	Storage           string            `json:"storage"`                // recording folder (e.g. on a NAS)
+	Data              string            `json:"data"`                   // local folder (database)
+	Listen            string            `json:"listen"`                 // e.g. ":8080"
+	BlueOnyx          string            `json:"blueonyx"`               // AI server (CodeProject.AI API, e.g. Blue Onyx): http://192.168.1.10:32168 – empty = no AI
+	AINight           string            `json:"ai_night"`               // AI server with a model for the night (infrared pictures) – empty = the same as blueonyx
+	AINightBoth       bool              `json:"ai_night_both"`          // at night ask both blueonyx and ai_night and use what either finds
+	AIPackage         string            `json:"ai_package"`             // AI server with the package model (one class "package") – empty = "package" cannot be chosen
+	PackageMinConf    float64           `json:"package_min_confidence"` // package hits below this are ignored (default 0.5 – with the lie-still rule in events.go; the camera's own AI confidence does not apply)
+	SubDays           int               `json:"sub_days"`               // 24/7 sub stream
+	MainHours         int               `json:"main_hours"`             // full resolution without an event
+	EventDays         int               `json:"event_days"`             // events + full resolution around them
+	Labels            map[string]string `json:"labels"`                 // AI server label -> shown name
 	MinConf           float64           `json:"min_confidence"`
 	Motion            MotionConfig      `json:"motion"`
 	PreSec            int               `json:"pre_seconds"`  // keep full resolution this long before an event
@@ -138,12 +140,13 @@ type Config struct {
 }
 
 type MotionConfig struct {
-	FPS        int     `json:"fps"`
-	Threshold  float64 `json:"threshold"` // brightness difference per block (0-255)
-	MinArea    float64 `json:"min_area"`  // share of blocks that must change
-	MaxArea    float64 `json:"max_area"`  // above this = lighting change, ignored
-	HoldSec    int     `json:"hold_seconds"`
-	AIInterval float64 `json:"ai_interval_seconds"`
+	FPS            int     `json:"fps"`
+	Threshold      float64 `json:"threshold"` // brightness difference per block (0-255)
+	MinArea        float64 `json:"min_area"`  // share of blocks that must change
+	MaxArea        float64 `json:"max_area"`  // above this = lighting change, ignored
+	HoldSec        int     `json:"hold_seconds"`
+	AIInterval     float64 `json:"ai_interval_seconds"`
+	AIIntervalOpen float64 `json:"ai_interval_open_seconds"` // while an event confirmed by the AI is open (default 2)
 }
 
 func loadConfig(path string) (*Config, error) {
@@ -154,9 +157,9 @@ func loadConfig(path string) (*Config, error) {
 	c := &Config{
 		Storage: "/mnt/nas", Data: "/var/lib/argus", Listen: ":8080",
 		BlueOnyx: "",
-		WebDir:   "/opt/argus/web", SubDays: 14, MainHours: 24, EventDays: 30, MinConf: 0.5, PreSec: 10, PostSec: 20,
+		WebDir:   "/opt/argus/web", PackageMinConf: 0.5, SubDays: 14, MainHours: 24, EventDays: 30, MinConf: 0.5, PreSec: 10, PostSec: 20,
 		Labels: map[string]string{"person": "person", "car": "car", "truck": "van", "bus": "van", "bicycle": "bicycle"},
-		Motion: MotionConfig{FPS: 5, Threshold: 18, MinArea: 0.003, MaxArea: 0.5, HoldSec: 8, AIInterval: 1},
+		Motion: MotionConfig{FPS: 5, Threshold: 18, MinArea: 0.003, MaxArea: 0.5, HoldSec: 8, AIInterval: 1, AIIntervalOpen: 2},
 	}
 	if err := json.Unmarshal(b, c); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)

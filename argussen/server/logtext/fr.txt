@@ -99,3 +99,5 @@ v14|le premier démarrage
 v15|nom d'utilisateur ou mot de passe incorrect
 v16|trop de tentatives échouées – réessayez dans 15 minutes
 v17|le mot de passe actuel est incorrect
+84|le modèle de nuit a été activé
+85|le modèle de nuit a été désactivé

@@ -10,6 +10,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -19,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -171,7 +173,7 @@ func (s *Server) getStorage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"current": s.cfg.Storage, "ok": !s.storagePaused.Load(), "places": s.storagePlaces(),
 		"retention": s.ev.settings.Retention(), "estimate_gb": s.estimateGB(s.ev.settings.Retention()), "min_free_gb": minFreeFor(s.cfg, store.main),
 		"retention_default": s.ev.settings.RetentionIsDefault(), "default_retention": s.ev.settings.DefaultRetention(),
-		"used_gb": currentUsedGB(), "max_gb": s.ev.settings.MaxGB()})
+		"used_gb": currentUsedGB(), "used_pending": usage.Load() < 0, "max_gb": s.ev.settings.MaxGB()})
 }
 
 // usedGB: the space ArgusSen's recordings and thumbnails take in root (-1 if it takes longer than limit,
@@ -184,12 +186,13 @@ func usedGB(root string, limit time.Duration) float64 {
 	return math.Round(float64(b)/1e9*10) / 10
 }
 
-// currentUsedGB: ArgusSen's use of the main storage – the background measurement when there is one.
+// currentUsedGB: ArgusSen's use of the main storage from the background measurement (-1 until the first one is
+// done – walking the recordings here made the storage page wait for seconds on a network drive).
 func currentUsedGB() float64 {
 	if b := usage.Load(); b >= 0 {
 		return math.Round(float64(b)/1e9*10) / 10
 	}
-	return usedGB(store.main, 5*time.Second)
+	return -1
 }
 
 // usedBytes: the bytes ArgusSen's recordings and thumbnails take in root (-1 if it takes longer than limit).
@@ -221,17 +224,48 @@ func usedBytes(root string, limit time.Duration) int64 {
 
 // estimateGB: the space the recordings will take with the retention rt, from the size of each camera's newest
 // complete one-minute files (SD for sub_days, HD for main_hours). HD around events comes on top.
+// The sizes come from measureMinuteSizes (every 5 minutes in the background): reading the day folders on a network
+// drive took ~0.7 s for 7 cameras, and the storage page waited for it.
 func (s *Server) estimateGB(rt Retention) float64 {
 	var total float64
 	for _, id := range s.camIDs() {
-		rn := s.runner(id)
-		if rn == nil {
-			continue
+		sz, ok := minuteSizes.Load(id)
+		if !ok { // a camera added since the last measurement
+			rn := s.runner(id)
+			if rn == nil {
+				continue
+			}
+			sz = s.minuteSize(rn)
 		}
-		sub, main := float64(lastCompleteSize(rn.segDir("sub"))), float64(lastCompleteSize(rn.segDir("main")))
-		total += sub*1440*float64(rt.SubDays) + main*60*float64(rt.MainHours)
+		v := sz.([2]int64)
+		total += float64(v[0])*1440*float64(rt.SubDays) + float64(v[1])*60*float64(rt.MainHours)
 	}
 	return math.Round(total/1e9*10) / 10
+}
+
+// minuteSizes: per camera the size of the newest complete one-minute files {sub, main} in bytes.
+var minuteSizes sync.Map
+
+func (s *Server) minuteSize(rn *CamRunner) [2]int64 {
+	v := [2]int64{lastCompleteSize(rn.segDir("sub")), lastCompleteSize(rn.segDir("main"))}
+	minuteSizes.Store(rn.cam.ID, v)
+	return v
+}
+
+// measureMinuteSizes keeps minuteSizes up to date (at the start and every 5 minutes).
+func (s *Server) measureMinuteSizes(ctx context.Context) {
+	for {
+		for _, id := range s.camIDs() {
+			if rn := s.runner(id); rn != nil {
+				s.minuteSize(rn)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(5 * time.Minute):
+		}
+	}
 }
 
 // GET/PUT /api/admin/retention: how long recordings are kept (and the space it will take).

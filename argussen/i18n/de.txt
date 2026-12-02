@@ -479,3 +479,13 @@ s66|nur Administratoren können die gespeicherten Positionen ändern
 s67|gib der Position einen Namen (höchstens 30 Zeichen)
 s68|die Kamera kann nicht schwenken
 s69|unbekannter PTZ-Befehl
+430|Paket
+431|KI-Modell für die Nacht
+432|Ein größeres Modell für Infrarotbilder: findet mehr Personen im Dunkeln, braucht aber bei Bewegung viel mehr CPU. Aus = das Tagesmodell wird Tag und Nacht verwendet.
+433|Messe, wie viel Platz ArgusSen belegt …
+434|Farbig = aufgezeichnet · orange = Ereignis · auf die Linie klicken oder ziehen, um zu spulen
+435|Farbig = aufgezeichnet · orange = Ereignis · auf die Linie tippen oder ziehen, um zu spulen
+436|Orange = das Ereignis · {f} s davor und {e} s danach sind dabei · klicken oder ziehen, um zu spulen
+437|Orange = das Ereignis · {f} s davor und {e} s danach sind enthalten · tippen oder ziehen, um zu spulen
+438|1 Ereignis
+439|{n} Ereignisse

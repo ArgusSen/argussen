@@ -124,6 +124,13 @@ body.full .player { position: fixed; inset: 0; max-height: none; aspect-ratio: a
 .tl-bar .hm { position: absolute; top: 4px; width: 3px; height: 36px; margin-left: -1px; border: 0; padding: 0; border-radius: 1px; background: var(--orange); opacity: .85; }
 .tl-bar .hm.shown { background: var(--orange-bg); top: 0; bottom: 0; height: auto; margin: 0; border-radius: 3px; width: auto; }
 .tl-bar .head { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: #fff; border-radius: 2px; }
+.tl-bar { cursor: pointer; }
+.tl-bar.dragging { cursor: grabbing; }
+.tl-bar .head { pointer-events: none; }
+.tl-bar .tlTime { position: absolute; top: -23px; transform: translateX(-50%); pointer-events: none; z-index: 2; white-space: nowrap; }
+.tl-bar .tlTime .timeBadge, .tl-bar .tlTime .liveBadge { margin: 0; display: block; box-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+.tl-bar .tlTime .timeBadge { background: #fff; color: #111; }
+.tl-bar.dragging .tlTime .timeBadge { background: var(--accent-light); }
 .tl-buttons { display: flex; gap: 8px; }
 .tl-buttons:not(:has(> :not([hidden]))) { display: none; } /* no empty row (the video keeps its size) */
 .btn { flex: 1; min-height: 44px; border-radius: 6px; border: 1px solid #5A5A5A; background: transparent; color: #fff; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; }
@@ -403,6 +410,11 @@ svg.zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-eve
 .tlvCard .eventItem:hover .eventIcons, .tlvCard .eventItem:focus-within .eventIcons { display: flex; }
 .tlvCard .evIcon { width: 34px; height: 34px; }
 .tlvDay, .tlvGap { display: flex; justify-content: center; position: relative; }
+.tlvDay { flex-direction: column; align-items: center; gap: 3px; }
+.tlvCount { position: relative; font-size: 11px; font-weight: 700; color: var(--muted); background: var(--bg); padding: 0 6px; line-height: 16px; }
+.tlvCount:empty { display: none; }
+.dayCount { margin-left: 8px; font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.dayCount:not(:empty)::before { content: '· '; }
 .tlvDay span { background: var(--accent); color: #fff; border-radius: 12px; padding: 3px 12px; font-size: 12px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
 .tlvGap span { background: var(--bg); color: var(--muted); font-size: 12px; padding: 2px 8px; font-style: italic; }
 .tlvWrap .moreBtn { display: block; margin: 14px auto 0; padding: 0 18px; }

@@ -99,3 +99,5 @@ v14|dem ersten Start
 v15|falscher Benutzername oder falsches Passwort
 v16|zu viele Fehlversuche – in 15 Minuten erneut versuchen
 v17|das aktuelle Passwort ist falsch
+84|das Nachtmodell wurde eingeschaltet
+85|das Nachtmodell wurde ausgeschaltet

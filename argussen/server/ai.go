@@ -78,6 +78,28 @@ func detectBoth(dayURL, nightURL string, jpg []byte, labels map[string]string, m
 	return day, nil
 }
 
+// packageMaxArea: a package hit bigger than this share of the picture is ignored. Tested 2026-11-30 on 304 doorbell
+// events: the package model called whole infrared pictures seen from above "package" (70–98 %), real packages were
+// at most a fifth of the picture.
+const packageMaxArea = 0.4
+
+// packageBoxes asks the package model (one class, "package") and keeps hits of at least minConf that are not
+// most of the picture.
+func packageBoxes(base string, jpg []byte, w, h int, minConf float64) ([]Box, error) {
+	boxes, err := detect(base, jpg, map[string]string{"package": "package"}, minConf)
+	if err != nil {
+		return nil, err
+	}
+	out := boxes[:0]
+	for _, b := range boxes {
+		if w > 0 && h > 0 && float64((b.X2-b.X1)*(b.Y2-b.Y1)) > packageMaxArea*float64(w*h) {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
+
 var aiClient = &http.Client{Timeout: 10 * time.Second}
 
 // aiSlots limits how many images the AI server gets at once.

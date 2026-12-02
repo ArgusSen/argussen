@@ -486,3 +486,13 @@ s66|kun administratorer kan ændre de gemte positioner
 s67|giv positionen et navn (højst 30 tegn)
 s68|kameraet kan ikke drejes
 s69|ukendt PTZ-kommando
+430|Pakke
+431|AI-model til natten
+432|En større model til infrarøde billeder: finder flere personer i mørke, men bruger meget mere CPU, mens der er bevægelse. Fra = dagmodellen bruges både dag og nat.
+433|Måler, hvor meget plads ArgusSen bruger …
+434|Farvet = optaget · orange = hændelse · klik eller træk på linjen for at spole
+435|Farvet = optaget · orange = hændelse · tryk eller træk på linjen for at spole
+436|Orange = hændelsen · {f} s før og {e} s efter er med · klik eller træk for at spole
+437|Orange = hændelsen · {f} s før og {e} s efter er med · tryk eller træk for at spole
+438|1 hændelse
+439|{n} hændelser

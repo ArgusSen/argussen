@@ -99,3 +99,5 @@ v14|första starten
 v15|fel användarnamn eller lösenord
 v16|för många misslyckade försök – försök igen om 15 minuter
 v17|det nuvarande lösenordet är fel
+84|nattmodellen slogs på
+85|nattmodellen slogs av

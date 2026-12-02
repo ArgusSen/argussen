@@ -46,6 +46,56 @@ type camEvState struct {
 	boxesAt     time.Time
 	lastClosed  *Event   // reopened if a new event comes within 30 s
 	motionZones []string // the zones with motion when the motion began
+	pkgSeen     []seen   // package hits not yet confirmed (packageStill)
+}
+
+// seen: a hit and when it was first seen there.
+type seen struct {
+	box  Box
+	at   time.Time // first seen there
+	last time.Time // last seen there
+}
+
+// A package hit only counts when a hit in the same place was seen at least packageStill earlier: a package lies
+// still, while the false ones (bags, trolleys, a box being carried) move with a person. Tested 2026-12-01 on 59
+// doorbell events: with this rule, 4 wrong events instead of 33 at a 50 % limit, and the package at the door was found.
+const (
+	packageStill   = 3 * time.Second
+	packageSeenMax = 2 * time.Minute // hits not seen again for this long are forgotten
+)
+
+// stillPackages keeps the other boxes and the package hits that lie still (s.pkgSeen is updated; m.mu is held).
+func stillPackages(s *camEvState, boxes []Box, now time.Time) []Box {
+	keep := s.pkgSeen[:0]
+	for _, c := range s.pkgSeen {
+		if now.Sub(c.last) <= packageSeenMax {
+			keep = append(keep, c)
+		}
+	}
+	s.pkgSeen = keep
+	out := boxes[:0]
+	for _, b := range boxes {
+		if b.Label != "package" {
+			out = append(out, b)
+			continue
+		}
+		var match *seen
+		for i := range s.pkgSeen {
+			if iou(s.pkgSeen[i].box, b) > 0.5 {
+				match = &s.pkgSeen[i]
+				break
+			}
+		}
+		if match == nil {
+			s.pkgSeen = append(s.pkgSeen, seen{box: b, at: now, last: now})
+			continue
+		}
+		match.last = now
+		if now.Sub(match.at) >= packageStill {
+			out = append(out, b)
+		}
+	}
+	return out
 }
 
 type EventManager struct {
@@ -127,7 +177,7 @@ func (m *EventManager) Feed(cam *Camera, f *Frame, moving bool, zones []string) 
 				m.OnEvent(*s.open)
 			}
 		}
-		if !s.aiBusy && f.At.Sub(s.lastAI) >= time.Duration(m.cfg.Motion.AIInterval*float64(time.Second)) {
+		if !s.aiBusy && f.At.Sub(s.lastAI) >= m.aiInterval(s) {
 			s.aiBusy, s.lastAI = true, f.At
 			go m.analyze(cam, f.clone()) // a copy: runSub reuses the frame buffer while the AI works
 		}
@@ -144,20 +194,48 @@ func (m *EventManager) Feed(cam *Camera, f *Frame, moving bool, zones []string) 
 	}
 }
 
+// aiInterval: how often a moving picture goes to the AI. While an event the AI has confirmed is open, less often
+// (ai_interval_open_seconds, default 2 s): the event and its objects are known, so this halves the AI's CPU during long
+// motion (a street at night) without delaying the start of an event.
+func (m *EventManager) aiInterval(s *camEvState) time.Duration {
+	sec := m.cfg.Motion.AIInterval
+	if s.open != nil && m.cfg.Motion.AIIntervalOpen > sec {
+		for _, l := range s.open.Labels {
+			if l != "motion" {
+				sec = m.cfg.Motion.AIIntervalOpen
+				break
+			}
+		}
+	}
+	return time.Duration(sec * float64(time.Second))
+}
+
 func (m *EventManager) analyze(cam *Camera, f *Frame) {
 	cs := m.settings.Get(cam.ID)
 	labels := m.settings.labels(cs)
 	var boxes []Box
 	var jpg []byte
 	var err error
-	if len(labels) > 0 && m.cfg.BlueOnyx != "" && !m.settings.EventsOff(cam.ID) { // no objects / home mode = no events
+	mainAI := len(labels) > 0 && m.cfg.BlueOnyx != ""
+	packageAI := m.cfg.AIPackage != "" && contains(cs.Objects, "package")
+	if (mainAI || packageAI) && !m.settings.EventsOff(cam.ID) { // no objects / home mode = no events
 		jpg, err = frameJPEG(f, 85)
-		if err == nil {
+		var pkg []Box
+		var pkgErr error
+		var pkgDone chan struct{}
+		if err == nil && packageAI { // the package model at the same time as the main model
+			pkgDone = make(chan struct{})
+			go func() {
+				defer close(pkgDone)
+				pkg, pkgErr = packageBoxes(m.cfg.AIPackage, jpg, f.W, f.H, m.cfg.PackageMinConf)
+			}()
+		}
+		if err == nil && mainAI {
 			minConf := float64(cs.MinConfidence) / 100
 			switch {
-			case m.cfg.AINight != "" && isNight(f) && m.cfg.AINightBoth: // night: both models, what either finds
+			case m.settings.NightAI() && isNight(f) && m.cfg.AINightBoth: // night: both models, what either finds
 				boxes, err = detectBoth(m.cfg.BlueOnyx, m.cfg.AINight, jpg, labels, minConf)
-			case m.cfg.AINight != "" && isNight(f): // night: the night model
+			case m.settings.NightAI() && isNight(f): // night: the night model
 				boxes, err = detect(m.cfg.AINight, jpg, labels, minConf)
 				for i := range boxes {
 					boxes[i].Src = "night"
@@ -165,6 +243,13 @@ func (m *EventManager) analyze(cam *Camera, f *Frame) {
 			default:
 				boxes, err = detect(m.cfg.BlueOnyx, jpg, labels, minConf)
 			}
+		}
+		if pkgDone != nil {
+			<-pkgDone
+			if pkgErr != nil {
+				log.Printf("%s: AI error (package model): %v", cam.ID, pkgErr)
+			}
+			boxes = append(boxes, pkg...)
 		}
 	}
 	m.mu.Lock()
@@ -189,11 +274,16 @@ func (m *EventManager) analyze(cam *Camera, f *Frame) {
 		}
 		boxes = kept
 	}
+	boxes = stillPackages(s, boxes, now)
 	s.boxes, s.boxesAt = boxes, now
 	// forget objects not seen for 10 min
 	keep := s.tracks[:0]
 	for _, t := range s.tracks {
-		if now.Sub(t.last) < 10*time.Minute {
+		forget := 10 * time.Minute
+		if t.box.Label == "package" {
+			forget = 12 * time.Hour // a package on the doorstep: no new event each time someone passes it
+		}
+		if now.Sub(t.last) < forget {
 			keep = append(keep, t)
 		}
 	}
@@ -370,6 +460,32 @@ func itoa(i int64) string { return strconv.FormatInt(i, 10) }
 // ListEvents fetches events, newest first.
 func (m *EventManager) ListEvents(cams []string, before time.Time, limit int) ([]Event, error) {
 	return m.listEvents(cams, before, limit, false)
+}
+
+// countEvents: the number of events started in [from, to) on cams (nil = all), optionally only those with label or
+// only protected ones.
+func (m *EventManager) countEvents(cams []string, from, to time.Time, label string, keepOnly bool) (int, error) {
+	q := `SELECT COUNT(*) FROM events WHERE start >= ? AND start < ?`
+	args := []any{from.UnixMilli(), to.UnixMilli()}
+	if keepOnly {
+		q += ` AND keep=1`
+	}
+	if label != "" {
+		q += ` AND ','||labels||',' LIKE ?`
+		args = append(args, "%,"+label+",%")
+	}
+	if cams != nil {
+		if len(cams) == 0 {
+			return 0, nil
+		}
+		q += ` AND cam IN (?` + strings.Repeat(",?", len(cams)-1) + `)`
+		for _, c := range cams {
+			args = append(args, c)
+		}
+	}
+	var n int
+	err := m.db.QueryRow(q, args...).Scan(&n)
+	return n, err
 }
 
 func (m *EventManager) listEvents(cams []string, before time.Time, limit int, keepOnly bool) ([]Event, error) {
