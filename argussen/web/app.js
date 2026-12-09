@@ -4,7 +4,7 @@
 const NATIVE = window.ArgusApp || null;
 // Default server for the phone app: set by standard.js, which only exists in the Android build (not in the shared code).
 const STD_SERVER = window.ARGUS_STD_SERVER || '';
-const LABELS = ['Person', 'Car', 'Van', 'Bicycle', 'Package', 'Motion'];   // filter values (in lower case = the event's label)
+const LABELS = ['Person', 'Car', 'Van', 'Bicycle', 'Package', 'Doorbell', 'Motion'];   // filter values (in lower case = the event's label)
 const LABEL_TEXT = { Van: 'Van/truck' };   // shown names that differ from the value (the AI cannot tell a van from a truck)
 const labelText = (n) => tr(LABEL_TEXT[n] || n);
 const DAY_MS = 86400000;
@@ -622,8 +622,8 @@ SCREENS.events = (root, p, ctx) => {
       el('button', { type: 'button', class: 'btn grey', onclick: () => setSelecting(false) }, tr('Cancel')));
   }
   // ---- drawing ----
-  // "Package" only where ArgusSen has the package model
-  const drawChips = () => chips.replaceChildren(...['All', ...LABELS.filter((n) => n !== 'Package' || S.package), 'Protected'].map((n) =>
+  // "Package" only where ArgusSen has the package model, "Doorbell" only when one of the cameras is a doorbell
+  const drawChips = () => chips.replaceChildren(...['All', ...LABELS.filter((n) => (n !== 'Package' || S.package) && (n !== 'Doorbell' || S.cams.some((c) => c.doorbell))), 'Protected'].map((n) =>
     el('button', { type: 'button', class: 'chip' + (st.filter === n ? ' selected' : ''), 'aria-pressed': st.filter === n ? 'true' : 'false',
       onclick: () => { const reloadNeeded = (n === 'Protected') !== (st.filter === 'Protected'); st.filter = n; keep(); drawChips(); if (reloadNeeded) reload(); else draw(); } }, labelText(n))));
   const matches = (e) => {
@@ -2085,6 +2085,15 @@ SCREENS.set_users = (root, p, ctx) => {
       if (S.ha) {
         try {
           const o = await api('/api/admin/ha');
+          if (o.non_admins !== undefined) {
+            const warn = el('p', { class: 'hint do' }, tr('Every Home Assistant user can see ArgusSen in the sidebar. Only switch this on if they may use it – they then see the cameras chosen for them here (none at first, unless "New Home Assistant users see all cameras" is on).'));
+            haBox.append(toggleButton(tr('Home Assistant users who are not administrators may use ArgusSen'),
+              tr('Off: they only see "ArgusSen is only for administrators" in the sidebar.'), o.non_admins,
+              async (on) => {
+                if (on && !confirm(tr('Give Home Assistant users who are not administrators access to ArgusSen?') + '\n\n' + warn.textContent)) { go('set_users', {}, true); return; }
+                try { await api('/api/admin/ha', { method: 'PUT', body: { non_admins: on } }); } catch (e) { alert(e.message); }
+              }), warn);
+          }
           haBox.append(toggleButton(tr('New Home Assistant users see all cameras'),
             tr('Otherwise they see no cameras until you choose some here. Home Assistant administrators always see all.'), o.all_cams,
             async (t) => { try { await api('/api/admin/ha', { method: 'PUT', body: { all_cams: t } }); } catch (e) { alert(e.message); } }));
@@ -2714,9 +2723,13 @@ async function logout(expired) {
 }
 
 async function checkVersion(showNone) {
-  if (!NATIVE || !S.token) return;
+  if (!NATIVE) return;
+  // the user's own server answers the update check (also when logged in to another ArgusSen); older builds: the current server
+  const own = NATIVE.updateCheckUrl ? NATIVE.updateCheckUrl() : '';
+  if (!own && !S.token) return;
   try {
-    const v = await api('/api/version');
+    const v = own ? await fetch(own, { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      : await api('/api/version');
     if (v && v.versionCode > NATIVE.versionCode()) updateStatus(tr('New version {v} is ready', { v: v.versionName }), true);
     else if (showNone) updateStatus(tr('You have the latest version'), false, true);
   } catch (e) { if (showNone) updateStatus(tr('Could not check: {f}', { f: e.message }), false, true); }
@@ -2790,6 +2803,15 @@ async function haLogin() {
   if (!WEB || !/\/api\/hassio_ingress\//.test(location.pathname)) return false;
   try {
     const r = await fetch(S.server + '/api/me', { cache: 'no-store' });
+    if (r.status === 403) { // a Home Assistant user who is not an administrator, while access for them is off
+      let msg = '';
+      try { msg = (await r.json()).error || ''; } catch (e) { /* */ }
+      $('#nav').hidden = true;
+      $('#screen').replaceChildren(el('div', { class: 'page' }, el('div', { class: 'content', style: 'padding-top:40px;text-align:center' },
+        el('div', { html: ICON.eyeColour, style: 'width:96px;height:96px;margin:0 auto 16px' }),
+        el('h2', {}, 'ArgusSen'), el('p', { class: 'hint do' }, tr(msg || 'ArgusSen is only for administrators – an administrator can give access under Settings → Users')))));
+      return 'denied';
+    }
     if (!r.ok) return false;
     const me = await r.json(); S.user = me.user; S.ha = true; S.package = !!me.package;
     return true;
@@ -2824,7 +2846,9 @@ async function syncLanguage() {
 }
 
 async function start() {
-  if (!S.token && !(await haLogin())) { go((await setupNeeded()) ? 'setup' : 'login', {}, true); return; }
+  const ha = S.token ? false : await haLogin();
+  if (ha === 'denied') return;
+  if (!S.token && !ha) { go((await setupNeeded()) ? 'setup' : 'login', {}, true); return; }
   NATIVE && NATIVE.login(S.server, S.token);
   try { const me = await api('/api/me'); S.user = me.user; S.standalone = !!me.standalone; S.package = !!me.package; save('user', S.user); } catch (e) { if (e instanceof AuthError) return; }
   if (await syncLanguage()) return;

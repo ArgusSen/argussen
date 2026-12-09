@@ -26,6 +26,8 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/admin/cameras/{id}", s.admin(s.updateCam))
 	mux.HandleFunc("PUT /api/admin/cameras/order", s.admin(s.orderCams))
 	mux.HandleFunc("PUT /api/admin/cameras/{id}/enabled", s.admin(s.setCamEnabled))
+	mux.HandleFunc("PUT /api/admin/cameras/{id}/daynight", s.admin(s.setCamDayNight))
+	mux.HandleFunc("PUT /api/admin/cameras/{id}/ir", s.admin(s.setCamIR))
 	mux.HandleFunc("DELETE /api/admin/cameras/{id}", s.admin(s.deleteCam))
 	mux.HandleFunc("POST /api/admin/cameras/test", s.admin(s.testCam))
 	mux.HandleFunc("GET /api/admin/cameras/discover", s.admin(s.discoverCams))
@@ -81,6 +83,13 @@ type camOut struct {
 	MainVia     string   `json:"main_via"`
 	SubVia      string   `json:"sub_via"`
 	Error       string   `json:"error,omitempty"`
+	// DayNight: the camera's day/night mode (auto, color, blackwhite) and the modes it offers – both left out when the
+	// camera has no day/night control (or it has not been read yet). See daynight.go.
+	DayNight      string   `json:"day_night,omitempty"`
+	DayNightModes []string `json:"day_night_modes,omitempty"`
+	// IR: the IR lights (auto, off) and the settings on offer – left out when ArgusSen cannot set them
+	IR      string   `json:"ir,omitempty"`
+	IRModes []string `json:"ir_modes,omitempty"`
 }
 
 type camIn struct {
@@ -150,6 +159,8 @@ func (s *Server) camToOut(c *Camera) camOut {
 		Kind: kind, OnvifPort: c.OnvifPort, MainPath: c.Main, SubPath: c.Sub,
 		Enabled: c.Enabled, Optional: c.Optional, HAName: c.HAName, HAArea: c.HAArea, User: c.user, HasPassword: c.pass != "",
 		Users: []string{}}
+	o.DayNight, o.DayNightModes = dnState(c.ID)
+	o.IR, o.IRModes = irState(c.ID)
 	for _, u := range s.userRows() {
 		if hasCam(u.Cams, c.ID) {
 			n := u.Name
@@ -472,6 +483,7 @@ func (s *Server) deleteCam(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.stopCam(id)
+	dnForget(id)
 	if err := cams.Delete(id); err != nil {
 		jsonErr(w, 500, err.Error())
 		return
@@ -687,13 +699,14 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 // GET/PUT /api/admin/ha {all_cams, images}: whether new Home Assistant users (not administrators) see all cameras,
 // and whether camera images are sent to Home Assistant via MQTT (everybody with access to the broker can read them).
 type haOptions struct {
-	AllCams *bool `json:"all_cams"`
-	Images  *bool `json:"images"`
+	AllCams   *bool `json:"all_cams"`
+	Images    *bool `json:"images"`
+	NonAdmins *bool `json:"non_admins"` // Home Assistant users who are not administrators may use ArgusSen (default off)
 }
 
 func (s *Server) haOptionsOut() haOptions {
-	all, img := s.ev.settings.GetKV("ha_new_user_cams") == "*", s.ev.settings.GetKV("ha_images") != "off"
-	return haOptions{AllCams: &all, Images: &img}
+	all, img, non := s.ev.settings.GetKV("ha_new_user_cams") == "*", s.ev.settings.GetKV("ha_images") != "off", s.haNonAdminsAllowed()
+	return haOptions{AllCams: &all, Images: &img, NonAdmins: &non}
 }
 
 func (s *Server) getHAOptions(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.haOptionsOut()) }
@@ -705,6 +718,11 @@ func (s *Server) putHAOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.AllCams != nil {
 		s.ev.settings.SetKV("ha_new_user_cams", map[bool]string{true: "*", false: ""}[*in.AllCams])
+	}
+	if in.NonAdmins != nil && *in.NonAdmins != s.haNonAdminsAllowed() {
+		s.ev.settings.SetKV("ha_non_admins", map[bool]string{true: "on", false: "off"}[*in.NonAdmins])
+		forgetIngressUsers() // takes effect at once, also for users who have ArgusSen open
+		log.Printf("Home Assistant users who are not administrators: access %s by %s", onOff(*in.NonAdmins), userOf(r).Name)
 	}
 	if in.Images != nil {
 		s.ev.settings.SetKV("ha_images", map[bool]string{true: "on", false: "off"}[*in.Images])

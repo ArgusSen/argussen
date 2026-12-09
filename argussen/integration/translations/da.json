@@ -73,6 +73,9 @@
       },
       "zone": {
         "name": "{zone}"
+      },
+      "doorbell": {
+        "name": "Ringer på"
       }
     },
     "switch": {
@@ -111,6 +114,16 @@
             }
           }
         }
+      },
+      "doorbell": {
+        "name": "Dørklokke",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Ring"
+            }
+          }
+        }
       }
     },
     "sensor": {
@@ -121,6 +134,24 @@
     "image": {
       "latest_event_image": {
         "name": "Billede af seneste hændelse"
+      }
+    },
+    "select": {
+      "day_night": {
+        "name": "Dag/nat-tilstand",
+        "state": {
+          "auto": "Automatisk",
+          "color": "Farve",
+          "blackwhite": "Sort-hvid"
+        }
+      },
+      "ir_lights": {
+        "name": "IR-lys",
+        "state": {
+          "auto": "Automatisk",
+          "off": "Slukket",
+          "on": "Tændt"
+        }
       }
     }
   },
@@ -194,7 +225,8 @@
       "zone_car": "Bil kom ind i {subtype}",
       "zone_van": "Varebil kom ind i {subtype}",
       "zone_bicycle": "Cykel kom ind i {subtype}",
-      "zone_motion": "Bevægelse i {subtype}"
+      "zone_motion": "Bevægelse i {subtype}",
+      "doorbell": "Nogen ringede på"
     }
   }
 }

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -40,6 +41,7 @@ type CamState struct {
 	LastMotion time.Time `json:"last_motion"`
 	MainVia    string    `json:"main_via"` // the method the stream is fetched with right now (bc/flv/rtsp)
 	SubVia     string    `json:"sub_via"`
+	Ringing    bool      `json:"ringing,omitempty"` // a doorbell's button is pressed right now (doorbell.go)
 }
 
 type CamRunner struct {
@@ -67,6 +69,9 @@ type CamRunner struct {
 	// frameMu guards last: runSub fills two frame buffers in turn, so the newest frame may only be read while frameMu
 	// is held (withLastFrame) – then the other buffer is never in use when it is filled again.
 	frameMu sync.RWMutex
+
+	alarmOnStream atomic.Bool // the sub stream's bc connection brings the doorbell's presses (doorbell.go)
+	ringAt        time.Time   // under mu: when the button was last pressed
 }
 
 // snapshotMaxAge: a still image made from a frame at most this much older than the newest is used again. Every viewer of
@@ -441,6 +446,11 @@ func (r *CamRunner) bcInput(ctx context.Context, stream string) (args []string, 
 		default:
 		}
 	}}
+	if stream == "sub" && isDoorbell(r.ev.settings, r.cam) {
+		// a doorbell: the presses come on the same connection (doorbell.go) – no extra login on the camera
+		stats.OnAlarm = r.onAlarm
+		r.alarmOnStream.Store(true)
+	}
 	var mu sync.Mutex
 	var lastErr error
 	done := make(chan struct{})
@@ -458,6 +468,10 @@ func (r *CamRunner) bcInput(ctx context.Context, stream string) (args []string, 
 				cancel()
 			}
 		}, stats)
+		if stats.OnAlarm != nil { // the presses no longer come this way – a listener of its own takes over (doorbell.go)
+			r.alarmOnStream.Store(false)
+			r.setRinging(false)
+		}
 		if e == nil {
 			e = io.EOF
 		}

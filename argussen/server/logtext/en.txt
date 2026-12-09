@@ -102,3 +102,13 @@ v16|too many failed attempts – try again in 15 minutes
 v17|the current password is wrong
 84|the night model was switched on
 85|the night model was switched off
+86|Camera %s set to day/night mode %s by %s
+87|%s: could not read the day/night mode: %v
+88|%s: could not set the day/night mode: %v
+89|%s: is a doorbell – ArgusSen listens for the button
+90|%s: someone rang the doorbell
+91|%s: event %d started by the doorbell
+92|%s: doorbell listener: %v – trying again
+93|Camera %s IR lights set to %s by %s
+94|%s: could not set the IR lights: %v
+95|Home Assistant users who are not administrators: access %s by %s

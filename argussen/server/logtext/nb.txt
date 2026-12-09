@@ -101,3 +101,13 @@ v16|for mange mislykkede forsøk – prøv igjen om 15 minutter
 v17|det nåværende passordet er feil
 84|nattmodellen ble slått på
 85|nattmodellen ble slått av
+86|Kamera %s satt til dag/natt-modus %s av %s
+87|%s: kunne ikke lese dag/natt-modus: %v
+88|%s: kunne ikke sette dag/natt-modus: %v
+89|%s: er en ringeklokke – ArgusSen lytter etter knappen
+90|%s: noen ringte på
+91|%s: hendelse %d startet av ringeklokken
+92|%s: ringeklokke-lytter: %v – prøver igjen
+93|Kamera %s fikk IR-lys satt til %s av %s
+94|%s: kunne ikke sette IR-lyset: %v
+95|Home Assistant-brukere som ikke er administratorer: tilgang %s av %s

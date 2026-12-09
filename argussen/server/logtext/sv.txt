@@ -101,3 +101,13 @@ v16|för många misslyckade försök – försök igen om 15 minuter
 v17|det nuvarande lösenordet är fel
 84|nattmodellen slogs på
 85|nattmodellen slogs av
+86|Kamera %s satt till dag/natt-läge %s av %s
+87|%s: kunde inte läsa dag/natt-läget: %v
+88|%s: kunde inte ställa in dag/natt-läget: %v
+89|%s: är en dörrklocka – ArgusSen lyssnar efter knappen
+90|%s: någon ringde på
+91|%s: händelse %d startad av dörrklockan
+92|%s: dörrklocka-lyssnare: %v – försöker igen
+93|Kamera %s fick IR-ljus satt till %s av %s
+94|%s: kunde inte ställa in IR-ljuset: %v
+95|Home Assistant-användare som inte är administratörer: åtkomst %s av %s

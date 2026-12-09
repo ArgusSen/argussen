@@ -5,6 +5,11 @@ The built-in AI is [Blue Onyx](https://github.com/xnorpx/blue-onyx) (MIT) runnin
 `127.0.0.1:32168` when the option `ai` is set to `builtin`, and talks to it with the
 CodeProject.AI-compatible API (`POST /v1/vision/detection`).
 
+It is built from source at a fixed commit, from ArgusSen's fork
+[ArgusSen/blue-onyx](https://github.com/ArgusSen/blue-onyx), so ArgusSen can still be built if the original
+repository should go away. The models have an unchanged backup copy in
+[ArgusSen/ai-models](https://github.com/ArgusSen/ai-models), used only if the Hugging Face download fails.
+
 No model is included in the app. On first start the chosen model (`rf-detr-n` or `rt-detrv2-s`)
 is downloaded from Hugging Face to `/data/models` and excluded from backups. `models.sh` pins each
 model to a fixed Hugging Face revision and checks its SHA-256, so a changed upload is never used, and

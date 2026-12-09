@@ -489,3 +489,9 @@ s69|unbekannter PTZ-Befehl
 437|Orange = das Ereignis · {f} s davor und {e} s danach sind enthalten · tippen oder ziehen, um zu spulen
 438|1 Ereignis
 439|{n} Ereignisse
+440|Türklingel
+s70|ArgusSen ist nur für Administratoren – ein Administrator kann unter Einstellungen → Benutzer Zugriff geben
+441|Alle Home-Assistant-Benutzer sehen ArgusSen in der Seitenleiste. Schalte dies nur ein, wenn sie es nutzen dürfen – sie sehen dann die hier für sie gewählten Kameras (anfangs keine, außer "Neue Home-Assistant-Benutzer sehen alle Kameras" ist an).
+442|Home-Assistant-Benutzer, die keine Administratoren sind, dürfen ArgusSen nutzen
+443|Aus: sie sehen in der Seitenleiste nur "ArgusSen ist nur für Administratoren".
+444|Home-Assistant-Benutzern, die keine Administratoren sind, Zugriff auf ArgusSen geben?

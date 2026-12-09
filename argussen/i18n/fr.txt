@@ -489,3 +489,9 @@ s69|commande PTZ inconnue
 437|Orange = l'événement · {f} s avant et {e} s après sont inclus · touchez ou faites glisser pour naviguer
 438|1 événement
 439|{n} événements
+440|Sonnette
+s70|ArgusSen est réservé aux administrateurs – un administrateur peut donner l'accès sous Paramètres → Utilisateurs
+441|Tous les utilisateurs de Home Assistant voient ArgusSen dans la barre latérale. N'activez ceci que s'ils peuvent l'utiliser – ils voient alors les caméras choisies pour eux ici (aucune au début, sauf si "Les nouveaux utilisateurs de Home Assistant voient toutes les caméras" est activé).
+442|Les utilisateurs de Home Assistant qui ne sont pas administrateurs peuvent utiliser ArgusSen
+443|Désactivé : ils ne voient que "ArgusSen est réservé aux administrateurs" dans la barre latérale.
+444|Donner accès à ArgusSen aux utilisateurs de Home Assistant qui ne sont pas administrateurs ?

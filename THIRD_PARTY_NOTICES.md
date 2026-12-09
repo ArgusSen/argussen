@@ -31,6 +31,9 @@ The AI models are not part of ArgusSen. They are downloaded from Hugging Face on
 | rf-detr-n | [xnorpx/rf-detr](https://huggingface.co/xnorpx/rf-detr) | [RF-DETR](https://github.com/roboflow/rf-detr) by Roboflow | Apache-2.0 |
 | rt-detrv2-s | [xnorpx/rt-detr2-onnx](https://huggingface.co/xnorpx/rt-detr2-onnx) | [RT-DETRv2](https://github.com/lyuwenyu/RT-DETR) | Apache-2.0 |
 
+If a model cannot be downloaded from Hugging Face, ArgusSen uses its own unchanged copy (same checksum) from
+[ArgusSen/ai-models](https://github.com/ArgusSen/ai-models), distributed under the same Apache-2.0 licence.
+
 ## Names
 
 "Reolink" and "Argus" (a Reolink camera series) are trademarks of their owners, as are the other camera

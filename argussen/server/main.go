@@ -102,6 +102,8 @@ func main() {
 	go srv.measureUsage(ctx)
 	go srv.measureMinuteSizes(ctx)
 	go srv.guardDisks(ctx)
+	go srv.dayNightLoop(ctx)
+	go srv.doorbellLoop(ctx)
 	go srv.ensureUpdateEntity(ctx)
 	startHA(ctx, srv)
 	// events also go to /api/stream (the Home Assistant integration) – after MQTT has set its own hook

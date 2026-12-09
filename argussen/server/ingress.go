@@ -40,7 +40,13 @@ func (s *Server) ingressPrefix(r *http.Request) string {
 	if !s.isIngress(r) {
 		return ""
 	}
-	return strings.TrimRight(r.Header.Get("X-Ingress-Path"), "/")
+	// Supervisor 2026.12 sends X-Forwarded-Prefix; X-Ingress-Path is deprecated (gone in Home Assistant 2027.12).
+	// The new one first, the old one only when the new one is missing – never both (the path would come twice).
+	p := r.Header.Get("X-Forwarded-Prefix")
+	if p == "" {
+		p = r.Header.Get("X-Ingress-Path")
+	}
+	return strings.TrimRight(p, "/")
 }
 
 type haCached struct {
@@ -57,20 +63,29 @@ var ingressCache = struct {
 // The user is found by HA's user id (not the name). A new user is created: HA administrators see all cameras,
 // others the cameras chosen under Settings → Users (default: none). Admin follows HA (checked at most every 5 minutes).
 func (s *Server) ingressUser(r *http.Request) *User {
+	u, _ := s.ingressAccess(r)
+	return u
+}
+
+// ingressAccess: as ingressUser, and denied = true for a Home Assistant user who may not use ArgusSen: one who is not
+// an administrator, while "Home Assistant users who are not administrators" is off (Settings → Users, the default).
+// No ArgusSen user is made for them. (The sidebar is shown to every Home Assistant user – Home Assistant cannot make
+// that a choice – so ArgusSen decides.)
+func (s *Server) ingressAccess(r *http.Request) (*User, bool) {
 	if !s.isIngress(r) {
-		return nil
+		return nil, false
 	}
 	id := r.Header.Get("X-Remote-User-Id")
 	name := strings.TrimSpace(r.Header.Get("X-Remote-User-Name"))
 	if id == "" || name == "" {
-		return nil
+		return nil, false
 	}
 	ingressCache.Lock()
 	c, ok := ingressCache.m[id]
 	ingressCache.Unlock()
 	if ok && time.Now().Before(c.until) {
 		u := c.u
-		return &u
+		return &u, false
 	}
 	ingressCache.Lock()
 	for k, v := range ingressCache.m { // forget users not seen for a while
@@ -85,10 +100,21 @@ func (s *Server) ingressUser(r *http.Request) *User {
 	} else {
 		admin = &a
 	}
+	if !s.haNonAdminsAllowed() {
+		isAdmin := admin != nil && *admin
+		if admin == nil { // HA could not be asked: what ArgusSen knows about the user (an unknown one is refused)
+			if known, err := s.auth.userByHAID(id); err == nil {
+				isAdmin = known.Admin
+			}
+		}
+		if !isAdmin {
+			return nil, true
+		}
+	}
 	u, created, err := s.auth.EnsureUser(id, name, admin, s.ev.settings.GetKV("ha_new_user_cams"))
 	if err != nil {
 		log.Printf("HA: user %s: %v", name, err)
-		return nil
+		return nil, false
 	}
 	if created {
 		log.Printf("New user from Home Assistant: %s (admin: %v)", u.Name, u.Admin)
@@ -100,7 +126,15 @@ func (s *Server) ingressUser(r *http.Request) *User {
 	ingressCache.Lock()
 	ingressCache.m[id] = haCached{u: *u, until: time.Now().Add(5 * time.Minute)}
 	ingressCache.Unlock()
-	return u
+	return u, false
+}
+
+// haNonAdminsAllowed: whether Home Assistant users who are not administrators may use ArgusSen (default: no).
+func (s *Server) haNonAdminsAllowed() bool { return s.ev.settings.GetKV("ha_non_admins") == "on" }
+
+// userByHAID: the ArgusSen user linked to a Home Assistant user (sql.ErrNoRows if none).
+func (a *Auth) userByHAID(haID string) (*User, error) {
+	return scanUser(a.db.QueryRow(`SELECT id,name,admin,cams FROM users WHERE ha_id=?`, haID))
 }
 
 // EnsureUser finds or creates the user for a Home Assistant user (haID = HA's user id, which never changes).

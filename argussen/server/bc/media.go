@@ -34,6 +34,9 @@ type Stats struct {
 	Frames, KeyFrames, Bytes, Skipped int64
 	Width, Height                     int
 	OnInfo                            func(w, h int) // called when the camera reports the frame size
+	// OnAlarm, if set, asks the camera for its alarm events on the same connection and gets their states
+	// (alarm.go) – e.g. a doorbell press without an extra login on the camera
+	OnAlarm func(states []string)
 }
 
 var streamIDs = map[string]byte{"mainStream": 0, "subStream": 1, "externStream": 4}
@@ -60,6 +63,11 @@ func Stream(ctx context.Context, addr, user, pass, streamType string, onFrame fu
 	preview := fmt.Sprintf("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<body>\n<Preview version=\"1.1\">\n<channelId>0</channelId>\n<handle>%d</handle>\n<streamType>%s</streamType>\n</Preview>\n</body>\n", handle, streamType)
 	if err := c.send(msgPreview, enc, nil, []byte(preview)); err != nil {
 		return err
+	}
+	if st != nil && st.OnAlarm != nil {
+		if err := c.askForAlarms(); err != nil {
+			return err
+		}
 	}
 	defer func() {
 		c.send(msgStop, enc, nil, []byte(preview))
@@ -95,6 +103,10 @@ func Stream(ctx context.Context, addr, user, pass, streamType string, onFrame fu
 				return nil
 			}
 			return err
+		}
+		if m.MsgID == msgAlarm && st != nil && st.OnAlarm != nil {
+			c.handleAlarm(m, st.OnAlarm)
+			continue
 		}
 		if m.MsgID != msgPreview {
 			continue // ping answers etc.

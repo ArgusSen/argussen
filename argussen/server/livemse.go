@@ -22,10 +22,12 @@ import (
 	"time"
 )
 
-// mseArgs: the extra ffmpeg output (on file descriptor 3, see camera.go).
+// mseArgs: the extra ffmpeg output (on file descriptor 3, see camera.go). skip_trailer: without it the MP4 muxer keeps
+// an index entry for every fragment (one per frame) for the trailer it writes when the stream ends – measured about
+// 55 bytes per fragment, i.e. about 50 MB a day per stream that never stops (2026-12-08).
 func mseArgs() []string {
 	return []string{"-map", "0:v:0", "-c", "copy", "-f", "mp4",
-		"-movflags", "frag_every_frame+empty_moov+default_base_moof", "-flush_packets", "1", "pipe:3"}
+		"-movflags", "frag_every_frame+empty_moov+default_base_moof+skip_trailer", "-flush_packets", "1", "pipe:3"}
 }
 
 const (

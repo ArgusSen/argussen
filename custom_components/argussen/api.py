@@ -92,6 +92,14 @@ class ArgusSenClient:
         """Switch a camera on or off – "Active" in ArgusSen (administrators)."""
         await self._request("PUT", f"/api/admin/cameras/{cam}/enabled", {"enabled": enabled})
 
+    async def set_ir(self, cam: str, mode: str) -> dict[str, Any]:
+        """Set a camera's IR lights: auto or off (administrators)."""
+        return await self._request("PUT", f"/api/admin/cameras/{cam}/ir", {"mode": mode}, timeout=40)
+
+    async def set_day_night(self, cam: str, mode: str) -> dict[str, Any]:
+        """Set a camera's day/night mode: auto, color or blackwhite (administrators). Returns the mode read back."""
+        return await self._request("PUT", f"/api/admin/cameras/{cam}/daynight", {"mode": mode}, timeout=40)
+
     async def set_home(self, home: bool) -> None:
         """Switch the home mode on or off (administrators)."""
         await self._request("PUT", "/api/mode", {"home": home})

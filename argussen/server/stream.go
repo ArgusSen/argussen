@@ -57,8 +57,9 @@ type streamEvent struct {
 type camLive struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
-	Online bool   `json:"online"`
-	Motion bool   `json:"motion"`
+	Online  bool   `json:"online"`
+	Motion  bool   `json:"motion"`
+	Ringing bool   `json:"ringing"` // a doorbell's button is pressed (doorbell.go)
 }
 
 func (s *Server) camLiveStates() []camLive {
@@ -66,7 +67,7 @@ func (s *Server) camLiveStates() []camLive {
 	for _, id := range s.camIDs() {
 		if rn := s.runner(id); rn != nil {
 			st := rn.State()
-			out = append(out, camLive{ID: id, Name: rn.cam.Name, Online: st.SubOK, Motion: st.Motion})
+			out = append(out, camLive{ID: id, Name: rn.cam.Name, Online: st.SubOK, Motion: st.Motion, Ringing: st.Ringing})
 		}
 	}
 	return out

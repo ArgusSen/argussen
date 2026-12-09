@@ -15,21 +15,29 @@ declare -A MODELS=(
 # Blue Onyx's own name for each model type (in its config file)
 declare -A BLUE_ONYX_TYPE=([rf-detr]=RfDetr [rt-detrv2]=RtDetrv2)
 
-# download_model <file> <url> <sha256>: downloads only if the file is missing or has the wrong checksum.
-# The caller defines log_info and log_error.
+# ArgusSen's own copy of the models (github.com/ArgusSen/ai-models, release v1) – used only if the original download
+# fails; the checksum is the same, so it is byte for byte the same file.
+MODELS_MIRROR="https://github.com/ArgusSen/ai-models/releases/download/v1"
+
+# download_model <file> <url> <sha256> [fallback url]: downloads only if the file is missing or has the wrong checksum;
+# tries the fallback (ArgusSen's mirror) when the first address fails. The caller defines log_info and log_error.
 download_model() {
-  local file="$1" url="$2" sum="$3"
+  local file="$1" url="$2" sum="$3" fallback="${4:-}" u
   if [ -s "${file}" ] && echo "${sum}  ${file}" | sha256sum -c --status; then
     return 0
   fi
   log_info "Downloading the AI model $(basename "${file}") …"
-  if curl -fsSL --retry 3 -o "${file}.tmp" "${url}" && echo "${sum}  ${file}.tmp" | sha256sum -c --status; then
-    mv "${file}.tmp" "${file}"
-  else
-    rm -f "${file}.tmp" "${file}"
-    log_error "Could not download $(basename "${file}") (or its checksum did not match)"
-    return 1
-  fi
+  for u in "${url}" ${fallback:+"${fallback}"}; do
+    if curl -fsSL --retry 3 -o "${file}.tmp" "${u}" && echo "${sum}  ${file}.tmp" | sha256sum -c --status; then
+      mv "${file}.tmp" "${file}"
+      [ "${u}" = "${url}" ] || log_info "$(basename "${file}") came from ArgusSen's own copy (the original was not available)"
+      return 0
+    fi
+    rm -f "${file}.tmp"
+  done
+  rm -f "${file}"
+  log_error "Could not download $(basename "${file}") (or its checksum did not match)"
+  return 1
 }
 
 # start_builtin_ai <model> <models-dir> [port] [other models to keep, space separated]: downloads the model (if needed) and runs Blue Onyx
@@ -45,8 +53,10 @@ start_builtin_ai() {
   fi
   mkdir -p "${dir}"
   local base="https://huggingface.co/${repo}/resolve/${rev}"
-  download_model "${dir}/${model}.onnx" "${base}/${model}.onnx" "${sum_onnx}" || ok=0
-  download_model "${dir}/${model}.yaml" "${base}/${model}.yaml" "${sum_yaml}" || ok=0
+  local mirror="${MODELS_MIRROR}"
+  [ "${repo}" != "${repo#xnorpx/}" ] || mirror="" # only the upstream models are mirrored
+  download_model "${dir}/${model}.onnx" "${base}/${model}.onnx" "${sum_onnx}" ${mirror:+"${mirror}/${model}.onnx"} || ok=0
+  download_model "${dir}/${model}.yaml" "${base}/${model}.yaml" "${sum_yaml}" ${mirror:+"${mirror}/${model}.yaml"} || ok=0
   # models that are no longer used are removed (they can be downloaded again)
   local not=(! -name "${model}.*") k
   for k in ${keep}; do not+=(! -name "${k}.*"); done

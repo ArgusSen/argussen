@@ -34,10 +34,11 @@ RUN set -e; \
     cp /ort/LICENSE /out/LICENSE.onnxruntime; cp /ort/ThirdPartyNotices.txt /out/ThirdPartyNotices.onnxruntime.txt; \
     rm /tmp/ort.whl
 # Blue Onyx at a fixed commit, with ArgusSen's patches (ai/blue-onyx-*.patch): listen on 127.0.0.1 only, and no
-# busy-waiting between pictures
+# busy-waiting between pictures. Built from ArgusSen's fork (github.com/ArgusSen/blue-onyx, MIT, the original is
+# github.com/xnorpx/blue-onyx), so ArgusSen can still be built if the original repository should disappear.
 COPY ai/blue-onyx-*.patch /tmp/bo-patches/
 RUN set -e; \
-    git clone --filter=blob:none https://github.com/xnorpx/blue-onyx.git /bo; \
+    git clone --filter=blob:none https://github.com/ArgusSen/blue-onyx.git /bo; \
     cd /bo; git checkout -q "${BLUE_ONYX_COMMIT}"; for p in /tmp/bo-patches/*.patch; do git apply "$p"; done; \
     BLUE_ONYX_ORT_LIB_DIR=/ort cargo build --locked --release --bin blue_onyx; \
     cp target/release/blue_onyx /out/; cp LICENSE /out/LICENSE.blue-onyx; \

@@ -489,3 +489,9 @@ s69|okänt PTZ-kommando
 437|Orange = händelsen · {f} s före och {e} s efter är med · tryck eller dra för att spola
 438|1 händelse
 439|{n} händelser
+440|Dörrklocka
+s70|ArgusSen är bara för administratörer – en administratör kan ge åtkomst under Inställningar → Användare
+441|Alla Home Assistant-användare ser ArgusSen i sidopanelen. Slå bara på detta om de får använda det – de ser då kamerorna som väljs för dem här (inga från början, om inte "Nya Home Assistant-användare ser alla kameror" är på).
+442|Home Assistant-användare som inte är administratörer får använda ArgusSen
+443|Av: de ser bara "ArgusSen är bara för administratörer" i sidopanelen.
+444|Ge Home Assistant-användare som inte är administratörer åtkomst till ArgusSen?

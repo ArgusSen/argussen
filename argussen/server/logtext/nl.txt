@@ -101,3 +101,13 @@ v16|te veel mislukte pogingen – probeer het over 15 minuten opnieuw
 v17|het huidige wachtwoord is onjuist
 84|het nachtmodel werd ingeschakeld
 85|het nachtmodel werd uitgeschakeld
+86|Camera %s op dag/nachtmodus %s gezet door %s
+87|%s: dag/nachtmodus kon niet worden gelezen: %v
+88|%s: dag/nachtmodus kon niet worden ingesteld: %v
+89|%s: is een deurbel – ArgusSen let op de knop
+90|%s: er werd aangebeld
+91|%s: gebeurtenis %d gestart door de deurbel
+92|%s: deurbel-luisteraar: %v – opnieuw proberen
+93|Camera %s: IR-verlichting ingesteld op %s door %s
+94|%s: kon de IR-verlichting niet instellen: %v
+95|Home Assistant-gebruikers die geen beheerder zijn: toegang %s door %s

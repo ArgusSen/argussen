@@ -1,0 +1,144 @@
+blueprint:
+  name: "ArgusSen – day/night mode by the sun"
+  description: >-
+    Forces the chosen cameras into night mode (black and white with infrared) from a little after sunset, and back to
+    day mode from around sunrise. Then car lights, a lamp or a torch cannot switch a camera to day mode in the middle of
+    the night. Also sets the right mode when Home Assistant or ArgusSen starts. For an indoor camera, choose the room's
+    lights: while one of them is on at night, the camera is kept in day mode (colour), and it changes as soon as the light
+    is switched on or off. The cameras are ArgusSen's "Day/night mode" selects
+    (Reolink cameras, and ONVIF cameras with an IR cut filter).
+  domain: automation
+  author: ArgusSen
+  source_url: https://github.com/ArgusSen/argussen/blob/main/blueprints/automation/argussen/daynight.yaml
+  input:
+    cameras:
+      name: "Cameras"
+      description: "The cameras' \"Day/night mode\" (from the ArgusSen integration, or from ArgusSen via MQTT). Indoor cameras in rooms with lamps are often best left on Auto."
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: argussen
+              domain: select
+            - integration: mqtt
+              domain: select
+    night_offset:
+      name: "Night mode from (minutes after sunset)"
+      description: "Negative = before sunset."
+      default: 30
+      selector:
+        number:
+          min: -180
+          max: 240
+          step: 5
+          unit_of_measurement: min
+    day_offset:
+      name: "Day mode from (minutes after sunrise)"
+      description: "Negative = before sunrise."
+      default: -30
+      selector:
+        number:
+          min: -180
+          max: 240
+          step: 5
+          unit_of_measurement: min
+    lights:
+      name: "Lights in the room (optional)"
+      description: "At night, the cameras use day mode (colour) while one of these lights or switches is on. Empty = always night mode at night."
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: light
+            - domain: switch
+    day_mode:
+      name: "In the daytime"
+      description: "Color = always day mode. Auto = the camera decides itself in the daytime (e.g. on a very dark day)."
+      default: color
+      selector:
+        select:
+          options:
+            - label: "Color"
+              value: color
+            - label: "Auto"
+              value: auto
+
+mode: queued
+max: 5
+
+trigger_variables:
+  lights: !input lights
+
+triggers:
+  - trigger: sun
+    event: sunset
+    offset:
+      minutes: !input night_offset
+    id: night
+  - trigger: sun
+    event: sunrise
+    offset:
+      minutes: !input day_offset
+    id: day
+  - trigger: homeassistant
+    event: start
+    id: check
+  # a light in the room is switched on, or the last one off
+  - trigger: template
+    value_template: "{{ lights | select('is_state', 'on') | list | count > 0 }}"
+    id: check
+  - trigger: template
+    value_template: "{{ lights | count > 0 and lights | select('is_state', 'on') | list | count == 0 }}"
+    id: check
+  # a camera's select comes (back) after Home Assistant, the integration or ArgusSen has started: set it then
+  - trigger: state
+    entity_id: !input cameras
+    from:
+      - unavailable
+      - unknown
+    id: check
+
+variables:
+  cameras: !input cameras
+  night_offset: !input night_offset
+  day_offset: !input day_offset
+  day_mode: !input day_mode
+  lit: "{{ lights | select('is_state', 'on') | list | count > 0 }}"
+  # at sunset/sunrise the trigger says which; otherwise (start, reload, run by hand) it is worked out from the sun
+  night: >-
+    {%- set id = trigger.id if trigger is defined and trigger.id is defined else 'check' -%}
+    {%- set rise = as_timestamp(state_attr('sun.sun', 'next_rising'), none) -%}
+    {%- set sset = as_timestamp(state_attr('sun.sun', 'next_setting'), none) -%}
+    {%- set t = now().timestamp() -%}
+    {%- if id == 'night' -%}{{ true }}
+    {%- elif id == 'day' -%}{{ false }}
+    {%- elif rise is none or sset is none -%}{{ none }}
+    {%- elif rise < sset -%}{{ t >= sset - 86400 + night_offset * 60 and t < rise + day_offset * 60 }}
+    {%- else -%}{{ t < rise - 86400 + day_offset * 60 or t >= sset + night_offset * 60 }}
+    {%- endif -%}
+
+conditions:
+  - condition: template
+    value_template: "{{ night is boolean }}"
+
+actions:
+  - repeat:
+      for_each: "{{ [cameras] if cameras is string else cameras }}"
+      sequence:
+        - variables:
+            options: "{{ state_attr(repeat.item, 'options') or [] }}"
+            want: "{{ ('color' if lit else 'blackwhite') if night else day_mode }}"
+            target: >-
+              {%- if want in options -%}{{ want }}{%- elif not night and 'auto' in options -%}auto{%- endif -%}
+        - if:
+            - condition: template
+              value_template: >-
+                {{ target not in ['', none] and states(repeat.item) not in ['unavailable', 'unknown', target] }}
+          then:
+            - action: select.select_option
+              continue_on_error: true
+              target:
+                entity_id: "{{ repeat.item }}"
+              data:
+                option: "{{ target }}"

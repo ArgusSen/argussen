@@ -73,6 +73,9 @@
       },
       "zone": {
         "name": "{zone}"
+      },
+      "doorbell": {
+        "name": "Sonnette"
       }
     },
     "switch": {
@@ -111,6 +114,16 @@
             }
           }
         }
+      },
+      "doorbell": {
+        "name": "Sonnette",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Sonnerie"
+            }
+          }
+        }
       }
     },
     "sensor": {
@@ -121,6 +134,24 @@
     "image": {
       "latest_event_image": {
         "name": "Image du dernier événement"
+      }
+    },
+    "select": {
+      "day_night": {
+        "name": "Mode jour/nuit",
+        "state": {
+          "auto": "Automatique",
+          "color": "Couleur",
+          "blackwhite": "Noir et blanc"
+        }
+      },
+      "ir_lights": {
+        "name": "Éclairage IR",
+        "state": {
+          "auto": "Automatique",
+          "off": "Éteint",
+          "on": "Allumé"
+        }
       }
     }
   },
@@ -194,7 +225,8 @@
       "zone_car": "Une voiture est entrée dans {subtype}",
       "zone_van": "Une camionnette est entrée dans {subtype}",
       "zone_bicycle": "Un vélo est entré dans {subtype}",
-      "zone_motion": "Mouvement dans {subtype}"
+      "zone_motion": "Mouvement dans {subtype}",
+      "doorbell": "Quelqu'un a sonné"
     }
   }
 }

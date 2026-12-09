@@ -190,7 +190,11 @@ func cors(h http.Handler) http.Handler {
 
 func (s *Server) requireUser(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u := s.ingressUser(r) // as a Home Assistant app: the user is logged in to HA
+		u, denied := s.ingressAccess(r) // as a Home Assistant app: the user is logged in to HA
+		if denied {
+			jsonErr(w, http.StatusForbidden, "ArgusSen is only for administrators – an administrator can give access under Settings → Users")
+			return
+		}
 		if u == nil {
 			u = s.auth.User(bearer(r), clientIP(r), s.origin(r))
 		}
@@ -304,6 +308,8 @@ type camInfo struct {
 	EventsOff  bool      `json:"events_off"` // home mode: no events right now
 	Optional   bool      `json:"optional"`   // may be switched off
 	Zones      []Zone    `json:"zones"`      // the camera's zones and areas to ignore (for the live view and Home Assistant)
+	Doorbell   bool      `json:"doorbell,omitempty"` // a doorbell: ArgusSen sees when the button is pressed (doorbell.go)
+	Ringing    bool      `json:"ringing,omitempty"`
 }
 
 func (s *Server) camList(w http.ResponseWriter, r *http.Request) {
@@ -317,7 +323,8 @@ func (s *Server) camList(w http.ResponseWriter, r *http.Request) {
 		st := rn.State()
 		cs := s.ev.settings.Get(id)
 		out = append(out, camInfo{ID: id, Name: st.Name, Online: st.SubOK, Width: st.Width, Height: st.Height,
-			Motion: st.Motion, LastMotion: st.LastMotion, Boxes: s.ev.LiveBoxes(id), Rotate: cs.Rotate, Pre: cs.PreSeconds, Post: cs.PostSeconds, EventsOff: admin && s.ev.settings.EventsOff(id), Optional: rn.cam.Optional, Zones: zonesOrEmpty(cs.Zones)})
+			Motion: st.Motion, LastMotion: st.LastMotion, Boxes: s.ev.LiveBoxes(id), Rotate: cs.Rotate, Pre: cs.PreSeconds, Post: cs.PostSeconds, EventsOff: admin && s.ev.settings.EventsOff(id), Optional: rn.cam.Optional, Zones: zonesOrEmpty(cs.Zones),
+			Doorbell: isDoorbell(s.ev.settings, rn.cam), Ringing: st.Ringing})
 	}
 	writeJSON(w, out)
 }

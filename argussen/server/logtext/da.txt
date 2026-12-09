@@ -101,3 +101,13 @@ v16|for mange forkerte forsøg – prøv igen om 15 minutter
 v17|den nuværende adgangskode er forkert
 84|natmodellen blev slået til
 85|natmodellen blev slået fra
+86|Kamera %s sat til dag/nat-tilstand %s af %s
+87|%s: kunne ikke læse dag/nat-tilstanden: %v
+88|%s: kunne ikke sætte dag/nat-tilstanden: %v
+89|%s: er en dørklokke – ArgusSen lytter efter knappen
+90|%s: nogen ringede på
+91|%s: hændelse %d startet af dørklokken
+92|%s: dørklokke-lytter: %v – prøver igen
+93|Kamera %s fik IR-lys sat til %s af %s
+94|%s: kunne ikke sætte IR-lyset: %v
+95|Home Assistant-brugere, der ikke er administratorer: adgang %s af %s

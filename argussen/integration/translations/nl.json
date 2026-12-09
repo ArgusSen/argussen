@@ -73,6 +73,9 @@
       },
       "zone": {
         "name": "{zone}"
+      },
+      "doorbell": {
+        "name": "Er wordt aangebeld"
       }
     },
     "switch": {
@@ -111,6 +114,16 @@
             }
           }
         }
+      },
+      "doorbell": {
+        "name": "Deurbel",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Bel"
+            }
+          }
+        }
       }
     },
     "sensor": {
@@ -121,6 +134,24 @@
     "image": {
       "latest_event_image": {
         "name": "Afbeelding van laatste gebeurtenis"
+      }
+    },
+    "select": {
+      "day_night": {
+        "name": "Dag/nachtmodus",
+        "state": {
+          "auto": "Automatisch",
+          "color": "Kleur",
+          "blackwhite": "Zwart-wit"
+        }
+      },
+      "ir_lights": {
+        "name": "IR-verlichting",
+        "state": {
+          "auto": "Automatisch",
+          "off": "Uit",
+          "on": "Aan"
+        }
       }
     }
   },
@@ -194,7 +225,8 @@
       "zone_car": "Auto kwam in {subtype}",
       "zone_van": "Bestelwagen kwam in {subtype}",
       "zone_bicycle": "Fiets kwam in {subtype}",
-      "zone_motion": "Beweging in {subtype}"
+      "zone_motion": "Beweging in {subtype}",
+      "doorbell": "Er werd aangebeld"
     }
   }
 }

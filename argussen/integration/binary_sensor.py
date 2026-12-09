@@ -24,7 +24,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArgusSenConfigEntry, add
         entities += [Motion(hub, cam), Connection(hub, cam)]
         entities += [ObjectSeen(hub, cam, o) for o in OBJECTS]
         entities += [InZone(hub, cam, zone) for zone in cam.zones]
+        if cam.doorbell:
+            entities.append(Doorbell(hub, cam))
     add(entities)
+
+
+class Doorbell(ArgusSenCamEntity, BinarySensorEntity):
+    """A doorbell: on while its button is pressed (about 15 s)."""
+
+    _attr_translation_key = "doorbell"
+    _attr_icon = "mdi:doorbell"
+
+    def __init__(self, hub: ArgusSenHub, cam: CamState) -> None:
+        super().__init__(hub, cam, "doorbell")
+
+    @property
+    def is_on(self) -> bool:
+        return self.cam.ringing
 
 
 class Motion(ArgusSenCamEntity, BinarySensorEntity):

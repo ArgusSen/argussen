@@ -100,12 +100,63 @@ func TestIngressTrust(t *testing.T) {
 			t.Errorf("ingress headers trusted from %s", from)
 		}
 	}
+	// default: Home Assistant users who are not administrators (here: admin unknown, no ArgusSen user) are refused
+	if u, denied := s.ingressAccess(req(ingressProxy)); u != nil || !denied {
+		t.Fatalf("a Home Assistant user who is not an administrator got in by default: %+v denied=%v", u, denied)
+	}
+	if _, err := s.auth.userByHAID("ha-id-1"); err == nil {
+		t.Error("an ArgusSen user was made for a refused Home Assistant user")
+	}
+	s.ev.settings.SetKV("ha_non_admins", "on")
 	u := s.ingressUser(req(ingressProxy))
 	if u == nil {
-		t.Fatal("ingress user from the Supervisor refused")
+		t.Fatal("ingress user from the Supervisor refused although access is on")
 	}
 	if u.Admin || len(u.Cams) != 0 {
 		t.Errorf("a new Home Assistant user (admin unknown) must not be admin or see cameras: %+v", u)
+	}
+}
+
+// The setting "Home Assistant users who are not administrators": off by default (403, no user made), on and off again
+// by an administrator only, and it takes effect at once (the remembered ingress users are forgotten).
+func TestHANonAdminAccess(t *testing.T) {
+	s := newTestServer(t)
+	s.cfg.Ingress = true
+	addUser(t, s, "boss", hashPassword("good password"), true, "*")
+	h := s.routes()
+	asHA := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/api/me", nil)
+		r.RemoteAddr = ingressProxy + ":40000"
+		r.Header.Set("X-Remote-User-Id", "ha-kid")
+		r.Header.Set("X-Remote-User-Name", "kid")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	put := func(body string) int {
+		tok, _, _ := s.auth.Login("10.0.0.1", "boss", "good password", "test")
+		r := httptest.NewRequest("PUT", "/api/admin/ha", strings.NewReader(body))
+		r.RemoteAddr = "10.0.0.1:5000"
+		r.Header.Set("Authorization", "Bearer "+tok)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if w := asHA(); w.Code != 403 || !strings.Contains(w.Body.String(), "only for administrators") {
+		t.Fatalf("default: %d %s", w.Code, w.Body)
+	}
+	if code := put(`{"non_admins":true}`); code != 200 {
+		t.Fatalf("switching on: %d", code)
+	}
+	if w := asHA(); w.Code != 200 {
+		t.Fatalf("after switching on: %d %s", w.Code, w.Body)
+	}
+	if code := put(`{"non_admins":false}`); code != 200 {
+		t.Fatalf("switching off: %d", code)
+	}
+	if w := asHA(); w.Code != 403 {
+		t.Fatalf("still in after switching off (the remembered login was not forgotten): %d", w.Code)
 	}
 }
 
@@ -500,5 +551,34 @@ func TestGoogleTest(t *testing.T) {
 	}
 	if n := len(s.auth.Accesses(100, 0, "google")); n != 1 {
 		t.Errorf("google tests: %d", n)
+	}
+}
+
+// The ingress path: X-Forwarded-Prefix (Supervisor 2026.12+) first, X-Ingress-Path (older) when it is missing – and
+// only from Home Assistant's ingress proxy.
+func TestIngressPrefix(t *testing.T) {
+	s := newTestServer(t)
+	s.cfg.Ingress = true
+	req := func(from string, h map[string]string) *http.Request {
+		r := httptest.NewRequest("GET", "/api/play/a/sub", nil)
+		r.RemoteAddr = from + ":5000"
+		for k, v := range h {
+			r.Header.Set(k, v)
+		}
+		return r
+	}
+	for _, tc := range []struct {
+		from string
+		h    map[string]string
+		want string
+	}{
+		{ingressProxy, map[string]string{"X-Forwarded-Prefix": "/api/hassio_ingress/new/"}, "/api/hassio_ingress/new"},
+		{ingressProxy, map[string]string{"X-Ingress-Path": "/api/hassio_ingress/old"}, "/api/hassio_ingress/old"},
+		{ingressProxy, map[string]string{"X-Forwarded-Prefix": "/api/hassio_ingress/new", "X-Ingress-Path": "/api/hassio_ingress/new"}, "/api/hassio_ingress/new"},
+		{"10.0.0.9", map[string]string{"X-Forwarded-Prefix": "/evil"}, ""},
+	} {
+		if got := s.ingressPrefix(req(tc.from, tc.h)); got != tc.want {
+			t.Errorf("%s %v: %q, want %q", tc.from, tc.h, got, tc.want)
+		}
 	}
 }

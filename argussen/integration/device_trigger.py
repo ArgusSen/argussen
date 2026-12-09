@@ -17,14 +17,14 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.trigger import TriggerActionType, TriggerInfo
 from homeassistant.helpers.typing import ConfigType
 
-from .const import BUS_EVENT, DOMAIN, EVENT_TYPES
+from .const import BUS_EVENT, DOMAIN, DOORBELL, EVENT_TYPES
 
 CONF_SUBTYPE = "subtype"
 CONF_ZONE = "zone_id"
 ZONE_TYPES = tuple(f"zone_{t}" for t in EVENT_TYPES)  # zone_person … – the subtype is the zone's name
 
 TRIGGER_SCHEMA = DEVICE_TRIGGER_BASE_SCHEMA.extend({
-    vol.Required(CONF_TYPE): vol.In((*EVENT_TYPES, *ZONE_TYPES)),
+    vol.Required(CONF_TYPE): vol.In((*EVENT_TYPES, *ZONE_TYPES, DOORBELL)),
     vol.Optional(CONF_SUBTYPE): str,
     vol.Optional(CONF_ZONE): str,
 })
@@ -35,7 +35,9 @@ def _camera(hass: HomeAssistant, device_id: str) -> tuple[str, str, Any] | None:
     device = dr.async_get(hass).async_get(device_id)
     if device is None:
         return None
-    for entry_id in device.config_entries:
+    # Home Assistant 2026.12: a device has one config entry (config_entry_id); config_entries stops working in 2027.10
+    entry_ids = [device.config_entry_id] if hasattr(device, "config_entry_id") else list(device.config_entries)
+    for entry_id in entry_ids:
         entry = hass.config_entries.async_get_entry(entry_id)
         if entry is None or entry.domain != DOMAIN or not hasattr(entry, "runtime_data"):
             continue
@@ -56,6 +58,8 @@ async def async_get_triggers(hass: HomeAssistant, device_id: str) -> list[dict[s
     base = {CONF_PLATFORM: "device", CONF_DOMAIN: DOMAIN, CONF_DEVICE_ID: device_id}
     triggers = [{**base, CONF_TYPE: t} for t in EVENT_TYPES]
     cam = hub.cams.get(cam_id)
+    if cam and cam.doorbell:
+        triggers.insert(0, {**base, CONF_TYPE: DOORBELL})
     for zone_id, name in (cam.zones if cam else {}).items():
         triggers += [{**base, CONF_TYPE: f"zone_{t}", CONF_SUBTYPE: name, CONF_ZONE: zone_id} for t in EVENT_TYPES]
     return triggers

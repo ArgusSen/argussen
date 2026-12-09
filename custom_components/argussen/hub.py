@@ -11,12 +11,22 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
 
 from .api import ArgusSenAuthError, ArgusSenClient, ArgusSenError
 from .const import BUS_EVENT, DOMAIN, signal_update
 from .restart import async_check_files
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def find_device(hass: HomeAssistant, identifier: tuple[str, str], entry_id: str) -> dr.DeviceEntry | None:
+    """A device by its identifier – with the lookup of Home Assistant 2026.12 and later (async_get_device is deprecated
+    there and stops working in 2027.8), and the old one on older Home Assistant."""
+    reg = dr.async_get(hass)
+    if hasattr(reg, "async_get_device_by_identifier"):
+        return reg.async_get_device_by_identifier(identifier, entry_id)
+    return reg.async_get_device(identifiers={identifier})
 
 
 @dataclass
@@ -31,6 +41,8 @@ class CamState:
     latest: dict[str, Any] | None = None  # the newest event
     zones: dict[str, str] = field(default_factory=dict)  # zone id -> name (not the areas to ignore)
     ongoing_zones: dict[int, set[str]] = field(default_factory=dict)  # event id -> the zones it is in, while it lasts
+    doorbell: bool = False  # the camera is a doorbell (ArgusSen sees when its button is pressed)
+    ringing: bool = False  # … and it is pressed right now
 
     def zone_objects(self, zone: str) -> set[str]:
         """The objects of the ongoing events in a zone."""
@@ -62,6 +74,10 @@ class ArgusSenHub:
         self.cams: dict[str, CamState] = {}  # the cameras that are switched on
         self.all_cams: dict[str, CamState] = {}  # all cameras, also those switched off (administrators only)
         self.enabled: dict[str, bool] = {}
+        # day/night mode per camera (administrators; only cameras where ArgusSen can set it): (mode, modes on offer)
+        self.day_night: dict[str, tuple[str, list[str]]] = {}
+        self.ir: dict[str, tuple[str, list[str]]] = {}  # camera -> (IR lights setting, the settings on offer)
+        self._reload_later = None
         self.home: bool | None = None
         self.storage_low = False
         self.connected = False
@@ -75,12 +91,17 @@ class ArgusSenHub:
         """Read the cameras and the newest events, then start listening for changes."""
         for c in await self.client.cameras():
             self.cams[c["id"]] = CamState(c["id"], c["name"], c.get("online", False), c.get("motion", False),
-                                          zones={z["id"]: z.get("name") or z["id"] for z in c.get("zones") or [] if z.get("kind") == "zone"})
+                                          zones={z["id"]: z.get("name") or z["id"] for z in c.get("zones") or [] if z.get("kind") == "zone"},
+                                          doorbell=bool(c.get("doorbell")), ringing=bool(c.get("ringing")))
         if self.admin:
             try:
                 for c in await self.client.admin_cameras():
                     self.all_cams[c["id"]] = self.cams.get(c["id"]) or CamState(c["id"], c["name"])
                     self.enabled[c["id"]] = bool(c.get("enabled"))
+                    if c.get("day_night_modes"):
+                        self.day_night[c["id"]] = (c.get("day_night") or "", list(c["day_night_modes"]))
+                    if c.get("ir_modes"):
+                        self.ir[c["id"]] = (c.get("ir") or "", list(c["ir_modes"]))
             except ArgusSenError as err:  # an older ArgusSen: only the cameras that are switched on
                 _LOGGER.debug("ArgusSen camera list: %s", err)
         for e in reversed(await self.client.events(limit=100)):
@@ -96,6 +117,8 @@ class ArgusSenHub:
         """Stop listening."""
         if self._task:
             self._task.cancel()
+        if self._reload_later:
+            self._reload_later()
 
     async def _listen(self) -> None:
         delay = 1
@@ -135,6 +158,7 @@ class ArgusSenHub:
             for c in data.get("cams", []):
                 cam = self.cams[c["id"]]
                 cam.online, cam.motion, cam.name = c.get("online", False), c.get("motion", False), c.get("name", cam.name)
+                cam.ringing = bool(c.get("ringing"))
             self.home = data.get("home")
             self.storage_low = bool(data.get("storage_low"))
             if not self.connected and self._was_connected:
@@ -147,6 +171,7 @@ class ArgusSenHub:
                 self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
                 return
             cam.online, cam.motion = data.get("online", False), data.get("motion", False)
+            cam.ringing = bool(data.get("ringing"))
         elif kind == "home":
             self.home = bool(data.get("home"))
         elif kind == "storage":
@@ -157,14 +182,45 @@ class ArgusSenHub:
             return
         elif kind == "event":
             self._event(data)
+        elif kind == "daynight":
+            self._day_night(data)
         self._changed()
+
+    @callback
+    def _day_night(self, data: dict[str, Any]) -> None:
+        """A camera's day/night mode was read or changed. ArgusSen reads it a little after it starts – a camera that
+        gets (or loses) day/night control needs the select created (or removed): set the integration up again once,
+        a little later, so several cameras in a row give only one reload."""
+        if not self.admin or data.get("id") not in self.all_cams:
+            return
+        cam, modes = data["id"], list(data.get("modes") or [])
+        had = cam in self.day_night
+        if modes:
+            self.day_night[cam] = (data.get("mode") or "", modes)
+        else:
+            self.day_night.pop(cam, None)
+        changed = had != bool(modes)
+        if "ir_modes" in data:  # older ArgusSen: no IR lights in the message
+            ir_modes = list(data.get("ir_modes") or [])
+            had_ir = cam in self.ir
+            if ir_modes:
+                self.ir[cam] = (data.get("ir") or "", ir_modes)
+            else:
+                self.ir.pop(cam, None)
+            changed = changed or had_ir != bool(ir_modes)
+        if changed and self._reload_later is None:
+            @callback
+            def _reload(_now: Any) -> None:
+                self._reload_later = None
+                self.hass.config_entries.async_schedule_reload(self.entry.entry_id)
+            self._reload_later = async_call_later(self.hass, 10, _reload)
 
     @callback
     def _device_id(self, cam: str) -> str | None:
         """The id of the camera's device in Home Assistant."""
         if cam not in self._devices:
             base = self.instance or self.entry.entry_id
-            device = dr.async_get(self.hass).async_get_device(identifiers={(DOMAIN, f"{base}_{cam}")})
+            device = find_device(self.hass, (DOMAIN, f"{base}_{cam}"), self.entry.entry_id)
             if device is None:
                 return None
             self._devices[cam] = device.id

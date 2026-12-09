@@ -101,3 +101,13 @@ v16|zu viele Fehlversuche – in 15 Minuten erneut versuchen
 v17|das aktuelle Passwort ist falsch
 84|das Nachtmodell wurde eingeschaltet
 85|das Nachtmodell wurde ausgeschaltet
+86|Kamera %s auf Tag/Nacht-Modus %s gesetzt von %s
+87|%s: Tag/Nacht-Modus konnte nicht gelesen werden: %v
+88|%s: Tag/Nacht-Modus konnte nicht gesetzt werden: %v
+89|%s: ist eine Türklingel – ArgusSen achtet auf die Taste
+90|%s: jemand hat geklingelt
+91|%s: Ereignis %d von der Türklingel gestartet
+92|%s: Türklingel-Listener: %v – neuer Versuch
+93|Kamera %s: IR-Licht auf %s gesetzt von %s
+94|%s: IR-Licht konnte nicht gesetzt werden: %v
+95|Home-Assistant-Benutzer ohne Administratorrechte: Zugriff %s von %s

@@ -157,6 +157,36 @@ camera off in ArgusSen (no recording, no events – like *Active* in the camera'
 Use it in automations, for example to switch indoor cameras off while you are home. While a camera is off, only this
 switch is shown for it.
 
+**Day/night mode** (a select, for administrators): *Auto* (the camera decides), *Color* (always day mode) or
+*Black and white* (always night mode with infrared). Forcing night mode at night stops car lights, a lamp or a torch
+from switching the camera to day mode in the middle of the night. It is shown for Reolink cameras (through the camera's
+own HTTP API – HTTP or HTTPS must be switched on in the camera, which it is by default) and for ONVIF cameras with an
+IR cut filter (only the modes the camera offers). ArgusSen never changes the mode by itself: it shows what the camera
+has (read every 10 minutes, so a change in the camera's own app is seen too) and sets it when you choose. The camera
+keeps the mode, also after a restart. The select appears a minute or so after ArgusSen has started (when the cameras
+have been asked) and is under the camera's *Configuration* entities.
+
+**Blueprint – day/night mode by the sun**: **"ArgusSen – day/night mode by the sun"** sets the chosen cameras to
+black and white from a number of minutes after sunset (default 30) and back to color – or Auto, if you prefer – from a
+number of minutes around sunrise (default 30 minutes before). It also sets the right mode when Home Assistant starts.
+For an indoor camera, choose the room's lights (lights or switches) under *Lights in the room*: at night the camera
+stays in color while one of them is on, and changes as soon as a light is switched on or off. Make one automation per
+room.
+
+**IR lights** (a select, for administrators, Reolink cameras): *Auto* (the infrared lights come on in the dark) or
+*Off*. Useful for a camera that sits right next to another one whose infrared lights the place up – e.g. a doorbell
+under a camera over the door: with its own IR lights off, its picture is not washed out. The IR lights are separate
+from the day/night mode (a camera in black and white with its IR lights off uses the light that is there).
+
+**Doorbell** (Reolink doorbells, found by ArgusSen itself): the binary sensor **Doorbell** is on while the button is
+pressed (about 15 seconds), the event entity *Doorbell* fires *ring*, and the camera's device has the trigger *"Someone
+rang the doorbell"*. Each press is also an event in ArgusSen (*Doorbell*), with a picture, that can be played back – or
+the label is added to the event that is going on (e.g. a person at the door). The **notify blueprint** can send a
+message with the picture when someone rings (choose *Doorbell* under *What*). ArgusSen listens on the connection it
+already has to the doorbell when it uses Reolink's own protocol – no extra connection. ArgusSen finds out that a camera
+is a doorbell through its HTTP API, as for the day/night mode, so HTTP or HTTPS must be switched on in the doorbell
+(the default). You do not need Reolink's own integration for this.
+
 The names follow Home Assistant's language. Recordings of events are in Home Assistant's **Media** browser
 (ArgusSen → camera → event).
 
@@ -215,12 +245,18 @@ services* with the server's address (for example `http://192.168.1.20:8080`) and
 
 Before the integration, ArgusSen sent its entities through MQTT. This can still be switched on with the app
 option **Home Assistant entities via MQTT** (needs the Mosquitto broker app). With the integration, leave it off –
-otherwise you get every sensor twice.
+otherwise you get every sensor twice. Via MQTT the day/night mode is a select too
+(`select.argussen_<camera>_day_night`, values `auto`, `color`, `blackwhite`), and the day/night blueprint works with it.
+The IR lights are `select.argussen_<camera>_ir_lights` (`auto`, `off`) and a doorbell's button
+`binary_sensor.argussen_<camera>_doorbell`.
 
 ## Users
 
-You are logged in with your Home Assistant user. Each Home Assistant user gets an ArgusSen user the first
-time it opens ArgusSen, linked to the Home Assistant user (renaming it in Home Assistant is fine):
+You are logged in with your Home Assistant user. ArgusSen is in the sidebar of every Home Assistant user (Home
+Assistant cannot make that a choice), but only **administrators** get in – until an administrator switches on
+*Home Assistant users who are not administrators may use ArgusSen* under **Settings → Users** (off by default, also
+after an update). The others see "ArgusSen is only for administrators". Each Home Assistant user who gets in gets an
+ArgusSen user the first time it opens ArgusSen, linked to the Home Assistant user (renaming it in Home Assistant is fine):
 
 - **Home Assistant administrators** are ArgusSen administrators and see all cameras. Admin rights are set in
   Home Assistant, not in ArgusSen.

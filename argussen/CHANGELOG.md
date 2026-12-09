@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.2.4
+- **Fixed: memory use grew over time** – since 1.2.0, the video process behind the fast live view grew by about 50 MB a
+  day for every camera stream (2 per camera), until the stream was restarted. On a system with several cameras that
+  could add up to hundreds of MB after a few days. The cause was an index ffmpeg kept for every video frame without
+  needing it; it is switched off, and the processes now stay at about 20–30 MB each (measured over a night: the growth
+  dropped by about 95 %). Updating is enough – nothing to change.
+- **Day/night mode from Home Assistant**: each camera gets the select **Day/night mode** – *Auto*, *Color* or
+  *Black and white* – for Reolink cameras (their own HTTP API, also older firmware that only speaks old TLS) and ONVIF
+  cameras with an IR cut filter. New blueprint **"ArgusSen – day/night mode by the sun"**: black and white from a while
+  after sunset, color (or Auto) from around sunrise – so car lights cannot switch a camera to day mode at night. For an
+  indoor camera, choose the room's lights: at night the camera stays in color while one of them is on, and changes as
+  soon as it is switched. ArgusSen never changes the mode by itself.
+- **IR lights**: the select **IR lights** (*Auto* or *Off*) per Reolink camera – e.g. off on a doorbell right next to
+  another camera that lights the place up.
+- **Doorbell**: ArgusSen sees when someone presses a Reolink doorbell's button (found by itself; no extra connection to
+  the doorbell when it uses Reolink's own protocol). In Home Assistant: the binary sensor **Doorbell** (on while
+  pressed), a doorbell event entity and the device trigger *"Someone rang the doorbell"*; the notify blueprint can
+  send a message with the picture when someone rings. In ArgusSen every press is an event (*Doorbell*) that can be
+  played back. The Reolink integration is no longer needed for this.
+- **ArgusSen in the sidebar of every Home Assistant user** – Home Assistant cannot make that a choice, so ArgusSen
+  decides who gets in: only Home Assistant administrators, as before, until an administrator switches on *Home Assistant
+  users who are not administrators may use ArgusSen* (*Settings → Users*). It is **off** after the update; the others
+  only see "ArgusSen is only for administrators". Switched on, they see the cameras chosen for them (none at first).
+- Security: ArgusSen only sends a camera's login to its HTTP API (day/night, IR, doorbell) on the local network – never
+  to a camera that is reached over the internet.
+- The AI models are also downloaded from ArgusSen's own mirror (with the same checksums) if Hugging Face does not answer.
+- Home Assistant 2026.12: the integration uses the new device lookup (the old one is deprecated), and ArgusSen reads
+  the new ingress header (X-Forwarded-Prefix) – both still work with older Home Assistant.
+
 ## 1.2.3
 Easier to find your way in recordings, and a little lighter – nothing to do when upgrading.
 - **Drag on the timeline and the event bar**: press on the line and drag – the time and the video follow your finger

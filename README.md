@@ -7,8 +7,9 @@ It records your cameras 24/7, detects people, cars, vans and bicycles with AI, a
 video, a timeline and events right in the Home Assistant sidebar. Everything stays on your own
 hardware – no cloud and no subscription.
 
-> **Version 1.2** – a **live view a quarter of a second behind the camera**, **PTZ** with saved positions, events on a
-> **time axis**, one player with the **mouse wheel** on a PC, **your own camera order** and a lighter app
+> **Version 1.2.4** – **day/night mode** and **IR lights** from Home Assistant (with a blueprint that follows the sun),
+> the **doorbell** button without Reolink's integration, and a fix for memory that grew over time. Version 1.2 brought
+> a **live view a quarter of a second behind the camera**, **PTZ**, events on a **time axis** and your own camera order
 > ([what's new](argussen/CHANGELOG.md)). Tested on a home installation with Reolink and D-Link cameras;
 > feedback and bug reports are welcome under *Issues*.
 
@@ -51,10 +52,12 @@ hardware – no cloud and no subscription.
   Runtime – or use your own Blue Onyx / CodeProject.AI server, or no AI at all.
 - **A real Home Assistant integration** – set up with one click: cameras with live video for every
   Home Assistant card, motion and person/car/van/bicycle sensors, a sensor per zone, event entities, the
-  latest event, a "home mode" switch, an **"Active" switch per camera**, and event recordings in Home Assistant's
-  media browser. Also for ArgusSen on a separate server (via HACS).
-- **Easy automations**: device triggers such as *"Person detected"* or *"Person came into Driveway"*, and a
-  **blueprint** that sends a notification with the camera picture to your phone – no YAML needed.
+  latest event, a "home mode" switch, an **"Active" switch per camera**, **day/night mode** and **IR lights** per camera,
+  a **doorbell** sensor for Reolink doorbells, and event recordings in Home Assistant's media browser. Also for
+  ArgusSen on a separate server (via HACS).
+- **Easy automations**: device triggers such as *"Person detected"*, *"Person came into Driveway"* or *"Someone rang
+  the doorbell"*, a **blueprint** that sends a notification with the camera picture to your phone, and a blueprint that
+  keeps cameras in **night mode from sunset to sunrise** (so car lights cannot switch them to day mode) – no YAML needed.
 - **Seven languages**: English, German, French, Danish, Swedish, Norwegian and Dutch – both the app
   and the entity names in Home Assistant.
 - **Light**: written in Go; a few percent of one CPU core for several cameras (without AI).

@@ -165,3 +165,11 @@ func TestMSEFragmentBytes(t *testing.T) {
 		}
 	}
 }
+
+// Without skip_trailer the MP4 muxer keeps an index entry per fragment until the stream ends – about 50 MB a day for
+// every stream (measured 2026-12-08). The option must stay.
+func TestMSEArgsNoGrowingIndex(t *testing.T) {
+	if !strings.Contains(strings.Join(mseArgs(), " "), "skip_trailer") {
+		t.Fatal("mseArgs without skip_trailer: ffmpeg's memory grows all day")
+	}
+}

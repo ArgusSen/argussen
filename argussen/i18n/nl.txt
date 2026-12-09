@@ -489,3 +489,9 @@ s69|onbekend PTZ-commando
 437|Oranje = de gebeurtenis · {f} s ervoor en {e} s erna zijn inbegrepen · tik of sleep om te spoelen
 438|1 gebeurtenis
 439|{n} gebeurtenissen
+440|Deurbel
+s70|ArgusSen is alleen voor beheerders – een beheerder kan toegang geven onder Instellingen → Gebruikers
+441|Alle Home Assistant-gebruikers zien ArgusSen in de zijbalk. Zet dit alleen aan als ze het mogen gebruiken – ze zien dan de camera's die hier voor hen gekozen zijn (eerst geen, tenzij "Nieuwe Home Assistant-gebruikers zien alle camera's" aan staat).
+442|Home Assistant-gebruikers die geen beheerder zijn, mogen ArgusSen gebruiken
+443|Uit: ze zien in de zijbalk alleen "ArgusSen is alleen voor beheerders".
+444|Home Assistant-gebruikers die geen beheerder zijn toegang geven tot ArgusSen?

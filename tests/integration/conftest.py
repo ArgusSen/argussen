@@ -12,7 +12,8 @@ CAMS = [{"id": "driveway", "name": "Driveway", "online": True, "motion": False,
          "zones": [{"id": "z1", "name": "Path", "kind": "zone", "points": [[0, 0], [1, 0], [1, 1]]},
                    {"id": "i1", "name": "", "kind": "ignore", "points": [[0, 0], [1, 0], [1, 1]]}]},
         {"id": "street", "name": "Street", "online": True, "motion": False}]
-ADMIN_CAMS = [{"id": "driveway", "name": "Driveway", "enabled": True}, {"id": "street", "name": "Street", "enabled": True},
+ADMIN_CAMS = [{"id": "driveway", "name": "Driveway", "enabled": True,
+               "day_night": "auto", "day_night_modes": ["auto", "color", "blackwhite"], "ir": "auto", "ir_modes": ["auto", "off"]}, {"id": "street", "name": "Street", "enabled": True},
               {"id": "garage", "name": "Garage", "enabled": False}]
 EVENTS = [{"id": 7, "cam": "driveway", "start": "2026-11-20T14:31:44+01:00", "end": "2026-11-20T14:32:02+01:00",
            "labels": ["person"], "score": 0.91, "boxes": [], "keep": False}]
@@ -43,7 +44,13 @@ def fake_server():
          patch("custom_components.argussen.api.ArgusSenClient.events", return_value=EVENTS), \
          patch("custom_components.argussen.api.ArgusSenClient.admin_cameras", return_value=ADMIN_CAMS), \
          patch("custom_components.argussen.api.ArgusSenClient.set_camera_enabled", return_value=None) as enable, \
+         patch("custom_components.argussen.api.ArgusSenClient.set_day_night",
+               return_value={"id": "driveway", "mode": "blackwhite", "modes": ["auto", "color", "blackwhite"]}) as dn, \
+         patch("custom_components.argussen.api.ArgusSenClient.set_ir",
+               return_value={"id": "driveway", "ir": "off", "ir_modes": ["auto", "off"]}) as ir, \
          patch("custom_components.argussen.api.ArgusSenClient.stream", new=lambda self: stream()), \
          patch("custom_components.argussen.api.ArgusSenClient.login", return_value="tok"):
         stream.enable = enable
+        stream.day_night = dn
+        stream.ir = ir
         yield stream

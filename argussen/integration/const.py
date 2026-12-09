@@ -10,6 +10,7 @@ CONF_STREAM_QUALITY = "stream_quality"  # "sd" (default, light) or "hd" for Home
 # Objects the AI finds, and motion alone (events from motion).
 OBJECTS = ("person", "car", "van", "bicycle")
 EVENT_TYPES = (*OBJECTS, "motion")
+DOORBELL = "doorbell"  # a doorbell's button (only on cameras that are doorbells)
 
 # Fired on Home Assistant's event bus when an event starts, gets new objects or ends.
 BUS_EVENT = "argussen_event"

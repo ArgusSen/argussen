@@ -39,7 +39,7 @@ func startHA(ctx context.Context, s *Server) {
 	}
 	h := &haBridge{s: s, prefix: c.Prefix, events: make(chan Event, 256), access: make(chan struct{}, 1), motion: map[string]string{}, thumbOf: map[string]string{}}
 	h.mq = &MQTT{cfg: *c, clientID: "argussen", willTopic: mqttBase + "/status", willMsg: "offline",
-		subs: []string{mqttBase + "/home/set", c.Prefix + "/status"}, onConnect: h.connected, onMsg: h.message}
+		subs: []string{mqttBase + "/home/set", mqttBase + "/+/daynight/set", mqttBase + "/+/ir/set", c.Prefix + "/status"}, onConnect: h.connected, onMsg: h.message}
 	// OnEvent is called with the EventManager's lock held – must not block
 	s.ev.OnEvent = func(e Event) {
 		select {
@@ -152,6 +152,33 @@ func (h *haBridge) discovery() {
 			"latest_event_image": map[string]any{"platform": "image", "unique_id": u + "latest_event_image", "name": hn("Latest event"),
 				"image_topic": t + "event/thumb", "content_type": "image/jpeg", "default_entity_id": "image.argussen_" + id + "_latest_event"},
 		}
+		// day/night mode – only for cameras where ArgusSen can set it (daynight.go); the values are the same as the
+		// integration's (auto, color, blackwhite), so the blueprint works with both
+		if _, modes := dnState(id); len(modes) > 0 {
+			cmps["day_night"] = map[string]any{"platform": "select", "unique_id": u + "day_night", "name": hn("Day/night mode"),
+				"icon": "mdi:theme-light-dark", "entity_category": "config", "options": modes,
+				"state_topic": t + "daynight", "command_topic": t + "daynight/set",
+				"default_entity_id": "select.argussen_" + id + "_day_night"}
+		} else {
+			cmps["day_night"] = map[string]any{"platform": "select"}
+		}
+		// the IR lights (auto/off) – e.g. off on a doorbell next to a camera that lights the place up
+		if _, modes := irState(id); len(modes) > 0 {
+			cmps["ir_lights"] = map[string]any{"platform": "select", "unique_id": u + "ir_lights", "name": hn("IR lights"),
+				"icon": "mdi:led-variant-on", "entity_category": "config", "options": modes,
+				"state_topic": t + "ir", "command_topic": t + "ir/set",
+				"default_entity_id": "select.argussen_" + id + "_ir_lights"}
+		} else {
+			cmps["ir_lights"] = map[string]any{"platform": "select"}
+		}
+		// a doorbell: on while the button is pressed (doorbell.go)
+		if isDoorbell(h.s.ev.settings, cam) {
+			cmps["doorbell"] = map[string]any{"platform": "binary_sensor", "unique_id": u + "doorbell", "name": hn("Doorbell"),
+				"icon": "mdi:doorbell", "state_topic": t + "doorbell",
+				"default_entity_id": "binary_sensor.argussen_" + id + "_doorbell"}
+		} else {
+			cmps["doorbell"] = map[string]any{"platform": "binary_sensor"}
+		}
 		if !h.images() { // a component with only its platform is removed by Home Assistant
 			cmps["camera"] = map[string]any{"platform": "camera"}
 			cmps["latest_event_image"] = map[string]any{"platform": "image"}
@@ -211,6 +238,7 @@ func (h *haBridge) connected() {
 	// latest event per camera (survives a restart of ArgusSen). The objects start as "off" – an event in the
 	// database without an end may come from a restart in the middle of the event; ongoing ones update on the next AI hit.
 	for _, id := range h.s.camIDs() {
+		h.dayNight(id, false)
 		for _, o := range h.objects() {
 			h.pubState(mqttBase+"/"+id+"/"+o.label, "OFF", true)
 		}
@@ -231,6 +259,9 @@ func (h *haBridge) states(force bool) {
 		st := rn.State()
 		h.pubState(mqttBase+"/"+id+"/motion", onOff(st.Motion), force)
 		h.pubState(mqttBase+"/"+id+"/online", onOff(st.SubOK), force)
+		if isDoorbell(h.s.ev.settings, rn.cam) {
+			h.pubState(mqttBase+"/"+id+"/doorbell", onOff(st.Ringing), force)
+		}
 	}
 }
 
@@ -242,6 +273,22 @@ func (h *haBridge) message(topic string, p []byte) {
 			h.s.setMode(v == "ON", "Home Assistant")
 			h.pubState(mqttBase+"/home", v, true)
 		}
+	case strings.HasPrefix(topic, mqttBase+"/") && strings.HasSuffix(topic, "/daynight/set"):
+		id := strings.TrimSuffix(strings.TrimPrefix(topic, mqttBase+"/"), "/daynight/set")
+		go func() { // talking to the camera takes a moment – not on the MQTT reader
+			if _, _, _, err := h.s.applyDayNight(context.Background(), id, v, "Home Assistant"); err != nil {
+				log.Printf("%s: could not set the day/night mode: %v", id, err)
+				h.dayNight(id, false) // send the real mode back, so Home Assistant does not show the wrong one
+			}
+		}()
+	case strings.HasPrefix(topic, mqttBase+"/") && strings.HasSuffix(topic, "/ir/set"):
+		id := strings.TrimSuffix(strings.TrimPrefix(topic, mqttBase+"/"), "/ir/set")
+		go func() {
+			if _, _, _, err := h.s.applyIR(context.Background(), id, v, "Home Assistant"); err != nil {
+				log.Printf("%s: could not set the IR lights: %v", id, err)
+				h.dayNight(id, false) // send the real setting back
+			}
+		}()
 	case topic == h.prefix+"/status" && v == "online":
 		log.Printf("MQTT: Home Assistant started – sending discovery again")
 		go func() { time.Sleep(5 * time.Second); h.connected() }()
@@ -326,5 +373,19 @@ func (h *haBridge) loop(ctx context.Context) {
 				}
 			}
 		}
+	}
+}
+
+// dayNight sends a camera's day/night mode; with discovery=true the camera's discovery is sent again first (the
+// select comes or goes when the camera gains or loses day/night control).
+func (h *haBridge) dayNight(id string, discovery bool) {
+	if discovery {
+		h.discovery()
+	}
+	if mode, modes := dnState(id); len(modes) > 0 && mode != "" {
+		h.pubState(mqttBase+"/"+id+"/daynight", mode, true)
+	}
+	if mode, modes := irState(id); len(modes) > 0 && mode != "" {
+		h.pubState(mqttBase+"/"+id+"/ir", mode, true)
 	}
 }

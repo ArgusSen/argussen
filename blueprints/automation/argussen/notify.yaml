@@ -28,6 +28,8 @@ blueprint:
               value: van
             - label: "Bicycle"
               value: bicycle
+            - label: "Doorbell (someone rang)"
+              value: doorbell
             - label: "Motion"
               value: motion
     zone:
@@ -70,6 +72,7 @@ variables:
     van: "Van/truck"
     bicycle: "Bicycle"
     motion: "Motion"
+    doorbell: "Doorbell"
 triggers:
   - trigger: event
     event_type: argussen_event

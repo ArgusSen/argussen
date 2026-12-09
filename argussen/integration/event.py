@@ -10,7 +10,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ArgusSenConfigEntry
-from .const import EVENT_TYPES, signal_update
+from .const import DOORBELL, EVENT_TYPES, signal_update
 from .entity import ArgusSenCamEntity
 from .hub import ArgusSenHub, CamState
 
@@ -19,6 +19,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArgusSenConfigEntry, add
     hub = entry.runtime_data
     entities: list[EventEntity] = [CamEvent(hub, cam) for cam in hub.cams.values()]
     entities += [ZoneEvent(hub, cam, zone) for cam in hub.cams.values() for zone in cam.zones]
+    entities += [DoorbellEvent(hub, cam) for cam in hub.cams.values() if cam.doorbell]
     add(entities)
 
 
@@ -70,4 +71,27 @@ class ZoneEvent(ArgusSenCamEntity, EventEntity):
             if label in EVENT_TYPES:
                 self._trigger_event(label, {"event_id": e["id"], "labels": e.get("labels") or [], "start": e.get("start"),
                                             "zone": self.cam.zones[zone]})
+        self.async_write_ha_state()
+
+
+class DoorbellEvent(ArgusSenCamEntity, EventEntity):
+    """A doorbell: fires "ring" when its button is pressed."""
+
+    _attr_device_class = EventDeviceClass.DOORBELL
+    _attr_event_types = ["ring"]
+    _attr_translation_key = "doorbell"
+
+    def __init__(self, hub: ArgusSenHub, cam: CamState) -> None:
+        super().__init__(hub, cam, "doorbell_ring")
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass, f"{signal_update(self.hub.entry.entry_id)}_event", self._detected))
+
+    @callback
+    def _detected(self, cam: str, new: list[str], e: dict[str, Any]) -> None:
+        if cam != self.cam.id or DOORBELL not in new:
+            return
+        self._trigger_event("ring", {"event_id": e["id"], "start": e.get("start")})
         self.async_write_ha_state()

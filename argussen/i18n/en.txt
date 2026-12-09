@@ -490,3 +490,9 @@ s69|unknown PTZ command
 437|Orange = the event · {f} s before and {e} s after are included · tap or drag to seek
 438|1 event
 439|{n} events
+440|Doorbell
+s70|ArgusSen is only for administrators – an administrator can give access under Settings → Users
+441|Every Home Assistant user can see ArgusSen in the sidebar. Only switch this on if they may use it – they then see the cameras chosen for them here (none at first, unless "New Home Assistant users see all cameras" is on).
+442|Home Assistant users who are not administrators may use ArgusSen
+443|Off: they only see "ArgusSen is only for administrators" in the sidebar.
+444|Give Home Assistant users who are not administrators access to ArgusSen?
