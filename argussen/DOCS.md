@@ -323,6 +323,13 @@ log easier for others to read.
   wait until the next restart. ArgusSen checks this itself a few minutes after it starts and asks Home Assistant to
   reload its Supervisor integration; if that does not help, a notification asks you to restart Home Assistant once
   (Settings → ⋮ → Restart Home Assistant).
+- **Day/night mode, IR lights or the doorbell sensor do not appear for a Reolink camera**: ArgusSen sets them (and
+  finds out that a camera is a doorbell) through the camera's own HTTP API – the video works without it, so a camera
+  can record fine and still have none of these. Check in the **Reolink app**: the camera → *Settings → Network →
+  Advanced → Port settings* → switch on **HTTPS** (or HTTP). ArgusSen asks the camera again within an hour; the
+  entities then appear by themselves. Also check that the camera is on the same local network as Home Assistant:
+  ArgusSen never sends a camera's login to an address on the internet (e.g. a camera at another house reached through
+  port forwarding), so such cameras get no day/night control.
 
 ## Support
 
