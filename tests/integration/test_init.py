@@ -704,3 +704,40 @@ async def test_device_trigger_camera_new_device_registry(hass: HomeAssistant, fa
         found = _camera(hass, "d1")
     assert found is not None and found[0] == entry.entry_id and found[1] == "driveway"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_storage_mounted_again(hass: HomeAssistant, fake_server) -> None:
+    """ArgusSen says the Home Assistant storage holding the recordings fails (a USB drive pulled out and put back): the
+    integration asks Supervisor to mount it again – once, not again within 2 minutes, and only on Home Assistant OS."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, patch as _patch
+
+    reload_mount = AsyncMock()
+    client = SimpleNamespace(mounts=SimpleNamespace(reload_mount=reload_mount))
+    entry = MockConfigEntry(domain=DOMAIN, data={"url": "http://x:8099", "token": "t"}, unique_id="abc123")
+    entry.add_to_hass(hass)
+    with _patch("custom_components.argussen.hub.is_hassio", return_value=True), \
+            _patch("homeassistant.components.hassio.get_supervisor_client", return_value=client):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        await fake_server.queue.put(("storage", {"storage_low": False, "drive_down": ""}))
+        await hass.async_block_till_done()
+        reload_mount.assert_not_called()
+        await fake_server.queue.put(("storage", {"storage_low": False, "drive_down": "usb_test"}))
+        await hass.async_block_till_done()
+        reload_mount.assert_awaited_once_with("usb_test")
+        await fake_server.queue.put(("storage", {"storage_low": False, "drive_down": "usb_test"}))
+        await hass.async_block_till_done()
+        assert reload_mount.await_count == 1  # not again within 2 minutes
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    # not Home Assistant OS (e.g. a separate server): nothing to ask
+    reload_mount.reset_mock()
+    with _patch("custom_components.argussen.hub.is_hassio", return_value=False), \
+            _patch("homeassistant.components.hassio.get_supervisor_client", return_value=client):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        await fake_server.queue.put(("storage", {"storage_low": False, "drive_down": "usb_test"}))
+        await hass.async_block_till_done()
+    reload_mount.assert_not_called()
+    assert await hass.config_entries.async_unload(entry.entry_id)

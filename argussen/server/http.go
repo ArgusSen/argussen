@@ -35,6 +35,7 @@ type Server struct {
 
 	storagePaused atomic.Bool // network drive with the storage is not mounted (and there is no local fallback)
 	storageLow    atomic.Bool // the disk guard could not free enough space (diskguard.go)
+	driveDown     atomic.Value // string: name of the Home Assistant storage (/media/<name>) that fails its check, "" = fine
 
 	mu      sync.RWMutex
 	cams    map[string]*CamRunner

@@ -79,7 +79,7 @@
 78|Radera händelsen? Det går inte att ångra.
 79|Status
 80|igång
-81|Lagringen (nätverksenheten) är inte tillgänglig – inspelningen är pausad.
+81|Lagringen (nätverksenhet eller USB-enhet) är inte tillgänglig – inspelningen är pausad.
 82|NAS:en svarar inte – det spelas in på den lokala disken ({gb} GB ledigt). Inspelningarna flyttas till NAS:en när den är tillbaka.
 83|Lagring
 84|Hemma
@@ -121,8 +121,8 @@
 120|ArgusSen startas om …
 121|ArgusSen svarar inte än – ladda om sidan om en stund.
 122|Välj var nya inspelningar ska sparas.
-123|Lagringen är inte tillgänglig – inspelningen är pausad tills nätverksenheten är tillbaka.
-124|Nätverksenheter (NAS) läggs till i Home Assistant: Inställningar → System → Lagring → Lägg till nätverkslagring, med användning "Media". Inspelningarna läggs i mappen "argus" på enheten.
+123|Lagringen är inte tillgänglig – inspelningen är pausad tills enheten är tillbaka.
+124|Nätverksenheter (NAS) och USB-enheter läggs till i Home Assistant: Inställningar → System → Lagring → Lägg till lagring, med användning "Media" (en USB-enhet som typen "Lokal disk"). Inspelningarna läggs i mappen "argus" på enheten.
 125|Språk
 126|Automatiskt
 127|Visning (den här enheten)
@@ -495,3 +495,4 @@ s70|ArgusSen är bara för administratörer – en administratör kan ge åtkoms
 442|Home Assistant-användare som inte är administratörer får använda ArgusSen
 443|Av: de ser bara "ArgusSen är bara för administratörer" i sidopanelen.
 444|Ge Home Assistant-användare som inte är administratörer åtkomst till ArgusSen?
+445|Lokal disk {n}

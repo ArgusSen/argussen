@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.5
+- **USB drives**: recordings can now go to a USB drive or another local disk, not only to Home Assistant's own disk
+  or a NAS. Add the drive in Home Assistant under *Settings → System → Storage → Add storage* (type *Local disk*,
+  usage *Media*, Supervisor 2026.10.1 or newer) and choose it in ArgusSen under *Settings → Storage*. If the drive is
+  unplugged, ArgusSen records on Home Assistant's own disk meanwhile and moves the recordings over when it is back.
+  Home Assistant keeps a pulled-out drive mounted (but dead); the ArgusSen integration asks it to mount the drive again,
+  so it is used again by itself once it is plugged back in.
+- **Safer storage check** (also for a NAS): ArgusSen now writes a small test file to see that the storage really works,
+  instead of only looking at it – a drive that answers but cannot be written to is noticed. A full drive still counts
+  as present, so old recordings are cleaned up as usual.
+- **Fixed**: when the storage could not be written to, ArgusSen could take it for a camera problem and switch the
+  camera's connection method (e.g. from Reolink's own protocol to RTSP). Errors on the storage no longer do that.
+- Log lines about the storage say "the storage" instead of "the NAS".
+
 ## 1.2.4
 - **Fixed: memory use grew over time** – since 1.2.0, the video process behind the fast live view grew by about 50 MB a
   day for every camera stream (2 per camera), until the stream was restarted. On a system with several cameras that

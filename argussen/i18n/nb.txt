@@ -79,7 +79,7 @@
 78|Slette hendelsen? Det kan ikke angres.
 79|Status
 80|oppe
-81|Lagringen (nettverksstasjonen) er ikke tilgjengelig – opptaket er satt på pause.
+81|Lagringen (nettverksstasjon eller USB-stasjon) er ikke tilgjengelig – opptaket er satt på pause.
 82|NAS-en svarer ikke – det tas opp på den lokale disken ({gb} GB ledig). Opptakene flyttes til NAS-en når den er tilbake.
 83|Lagring
 84|Hjemme
@@ -121,8 +121,8 @@
 120|ArgusSen starter på nytt …
 121|ArgusSen svarer ikke ennå – last inn siden på nytt om litt.
 122|Velg hvor nye opptak skal lagres.
-123|Lagringen er ikke tilgjengelig – opptaket er satt på pause til nettverksstasjonen er tilbake.
-124|Nettverksstasjoner (NAS) legges til i Home Assistant: Innstillinger → System → Lagring → Legg til nettverkslagring, med bruk "Media". Opptakene legges i mappen "argus" på stasjonen.
+123|Lagringen er ikke tilgjengelig – opptaket er satt på pause til stasjonen er tilbake.
+124|Nettverksstasjoner (NAS) og USB-stasjoner legges til i Home Assistant: Innstillinger → System → Lagring → Legg til lagring, med bruk "Media" (en USB-stasjon som typen "Lokal disk"). Opptakene legges i mappen "argus" på stasjonen.
 125|Språk
 126|Automatisk
 127|Visning (denne enheten)
@@ -495,3 +495,4 @@ s70|ArgusSen er bare for administratorer – en administrator kan gi tilgang und
 442|Home Assistant-brukere som ikke er administratorer, får bruke ArgusSen
 443|Av: de ser bare "ArgusSen er bare for administratorer" i sidepanelet.
 444|Gi Home Assistant-brukere som ikke er administratorer, tilgang til ArgusSen?
+445|Lokal disk {n}

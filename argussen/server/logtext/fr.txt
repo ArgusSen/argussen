@@ -111,3 +111,7 @@ v17|le mot de passe actuel est incorrect
 93|Caméra %s : éclairage IR réglé sur %s par %s
 94|%s : impossible de régler l'éclairage IR : %v
 95|Utilisateurs de Home Assistant non administrateurs : accès %s par %s
+96|ERREUR : le stockage (%s) ne répond pas – enregistrement local dans %s jusqu'à son retour
+97|Le stockage (%s) est de retour – enregistrement à nouveau dessus et déplacement des enregistrements locaux
+98|ERREUR : le stockage %s n'est pas disponible (le lecteur ne répond pas) – enregistrement en pause
+99|Stockage local : %d fichiers (%.1f Go) replacés dans le stockage%s

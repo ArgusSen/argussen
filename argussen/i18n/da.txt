@@ -79,7 +79,7 @@
 78|Slet hændelsen? Det kan ikke fortrydes.
 79|Status
 80|oppe
-81|Lageret (netværksdrevet) er ikke tilgængeligt – optagelsen er sat på pause.
+81|Lageret (netværksdrev eller USB-drev) er ikke tilgængeligt – optagelsen er sat på pause.
 82|NAS'en svarer ikke – der optages på den lokale disk ({gb} GB ledigt). Optagelserne flyttes til NAS'en, når den er tilbage.
 83|Lager
 84|Hjemme
@@ -121,8 +121,8 @@
 120|ArgusSen genstarter …
 121|ArgusSen svarer ikke endnu – genindlæs siden om lidt.
 122|Vælg hvor nye optagelser skal gemmes.
-123|Lageret er ikke tilgængeligt – optagelsen er sat på pause, til netværksdrevet er tilbage.
-124|Netværksdrev (NAS) tilføjes i Home Assistant: Indstillinger → System → Lager → Tilføj netværkslager, med brug "Medier". Optagelserne lægges i mappen "argus" på drevet.
+123|Lageret er ikke tilgængeligt – optagelsen er sat på pause, til drevet er tilbage.
+124|Netværksdrev (NAS) og USB-drev tilføjes i Home Assistant: Indstillinger → System → Lager → Tilføj lager, med brug "Medier" (et USB-drev som typen "Lokal disk"). Optagelserne lægges i mappen "argus" på drevet.
 125|Sprog
 126|Automatisk
 127|Visning (denne enhed)
@@ -502,3 +502,4 @@ s70|ArgusSen er kun for administratorer – en administrator kan give adgang und
 442|Home Assistant-brugere, der ikke er administratorer, må bruge ArgusSen
 443|Fra: de ser kun "ArgusSen er kun for administratorer" i sidepanelet.
 444|Give Home Assistant-brugere, der ikke er administratorer, adgang til ArgusSen?
+445|Lokal disk {n}

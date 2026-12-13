@@ -80,7 +80,7 @@
 78|Delete the event? This cannot be undone.
 79|Status
 80|up
-81|The storage (network drive) is not available – recording is paused.
+81|The storage (network drive or USB drive) is not available – recording is paused.
 82|The NAS is not responding – recording to the local disk ({gb} GB free). Recordings are moved to the NAS when it is back.
 83|Storage
 84|Home
@@ -122,8 +122,8 @@
 120|ArgusSen is restarting …
 121|ArgusSen is not responding yet – reload the page in a moment.
 122|Choose where new recordings are stored.
-123|The storage is not available – recording is paused until the network drive is back.
-124|Network drives (NAS) are added in Home Assistant: Settings → System → Storage → Add network storage, with usage "Media". Recordings are stored in the folder "argus" on the drive.
+123|The storage is not available – recording is paused until the drive is back.
+124|Network drives (NAS) and USB drives are added in Home Assistant: Settings → System → Storage → Add storage, with usage "Media" (a USB drive as type "Local disk"). Recordings are stored in the folder "argus" on the drive.
 125|Language
 126|Automatic
 127|Display (this device)
@@ -496,3 +496,4 @@ s70|ArgusSen is only for administrators – an administrator can give access und
 442|Home Assistant users who are not administrators may use ArgusSen
 443|Off: they only see "ArgusSen is only for administrators" in the sidebar.
 444|Give Home Assistant users who are not administrators access to ArgusSen?
+445|Local disk {n}

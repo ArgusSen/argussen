@@ -111,3 +111,7 @@ v17|das aktuelle Passwort ist falsch
 93|Kamera %s: IR-Licht auf %s gesetzt von %s
 94|%s: IR-Licht konnte nicht gesetzt werden: %v
 95|Home-Assistant-Benutzer ohne Administratorrechte: Zugriff %s von %s
+96|FEHLER: der Speicher (%s) antwortet nicht – nehme lokal in %s auf, bis er zurück ist
+97|Der Speicher (%s) ist zurück – nehme dort wieder auf und verschiebe die lokalen Aufnahmen
+98|FEHLER: Speicher %s ist nicht verfügbar (das Laufwerk antwortet nicht) – Aufnahme pausiert
+99|Lokaler Speicher: %d Dateien (%.1f GB) zurück in den Speicher verschoben%s

@@ -111,3 +111,7 @@ v17|det nåværende passordet er feil
 93|Kamera %s fikk IR-lys satt til %s av %s
 94|%s: kunne ikke sette IR-lyset: %v
 95|Home Assistant-brukere som ikke er administratorer: tilgang %s av %s
+96|FEIL: lagringen (%s) svarer ikke – tar opp lokalt i %s til den er tilbake
+97|Lagringen (%s) er tilbake – tar opp der igjen og flytter de lokale opptakene over
+98|FEIL: lagringen %s er ikke tilgjengelig (stasjonen svarer ikke) – opptak satt på pause
+99|Lokal lagring: %d filer (%.1f GB) flyttet tilbake til lagringen%s

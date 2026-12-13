@@ -112,3 +112,7 @@ v17|the current password is wrong
 93|Camera %s IR lights set to %s by %s
 94|%s: could not set the IR lights: %v
 95|Home Assistant users who are not administrators: access %s by %s
+96|ERROR: the storage (%s) is not responding – recording locally in %s until it is back
+97|The storage (%s) is back – recording there again and moving the local recordings over
+98|ERROR: storage %s is not available (the drive is not responding) – recording paused
+99|Local storage: %d files (%.1f GB) moved back to the storage%s

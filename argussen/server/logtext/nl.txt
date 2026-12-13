@@ -111,3 +111,7 @@ v17|het huidige wachtwoord is onjuist
 93|Camera %s: IR-verlichting ingesteld op %s door %s
 94|%s: kon de IR-verlichting niet instellen: %v
 95|Home Assistant-gebruikers die geen beheerder zijn: toegang %s door %s
+96|FOUT: de opslag (%s) reageert niet – lokaal opnemen in %s tot hij terug is
+97|De opslag (%s) is terug – weer daarop opnemen en de lokale opnamen verplaatsen
+98|FOUT: opslag %s is niet beschikbaar (de schijf reageert niet) – opname gepauzeerd
+99|Lokale opslag: %d bestanden (%.1f GB) terug naar de opslag verplaatst%s

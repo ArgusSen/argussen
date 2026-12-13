@@ -79,7 +79,7 @@
 78|Supprimer l'événement ? Cette action est irréversible.
 79|État
 80|en marche depuis
-81|Le stockage (lecteur réseau) n'est pas disponible – l'enregistrement est en pause.
+81|Le stockage (lecteur réseau ou clé USB) n'est pas disponible – l'enregistrement est en pause.
 82|Le NAS ne répond pas – enregistrement sur le disque local ({gb} Go libres). Les enregistrements seront déplacés vers le NAS à son retour.
 83|Stockage
 84|À la maison
@@ -121,8 +121,8 @@
 120|ArgusSen redémarre …
 121|ArgusSen ne répond pas encore – rechargez la page dans un instant.
 122|Choisissez où stocker les nouveaux enregistrements.
-123|Le stockage n'est pas disponible – l'enregistrement est en pause jusqu'au retour du lecteur réseau.
-124|Les lecteurs réseau (NAS) s'ajoutent dans Home Assistant : Paramètres → Système → Stockage → Ajouter un stockage réseau, avec l'usage « Médias ». Les enregistrements sont placés dans le dossier « argus » du lecteur.
+123|Le stockage n'est pas disponible – l'enregistrement est en pause jusqu'au retour du lecteur.
+124|Les lecteurs réseau (NAS) et USB s'ajoutent dans Home Assistant : Paramètres → Système → Stockage → Ajouter un stockage, avec l'usage « Médias » (un lecteur USB avec le type « Disque local »). Les enregistrements sont placés dans le dossier « argus » du lecteur.
 125|Langue
 126|Automatique
 127|Affichage (cet appareil)
@@ -495,3 +495,4 @@ s70|ArgusSen est réservé aux administrateurs – un administrateur peut donner
 442|Les utilisateurs de Home Assistant qui ne sont pas administrateurs peuvent utiliser ArgusSen
 443|Désactivé : ils ne voient que "ArgusSen est réservé aux administrateurs" dans la barre latérale.
 444|Donner accès à ArgusSen aux utilisateurs de Home Assistant qui ne sont pas administrateurs ?
+445|Disque local {n}

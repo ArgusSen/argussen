@@ -79,7 +79,7 @@
 78|Ereignis löschen? Das kann nicht rückgängig gemacht werden.
 79|Status
 80|läuft seit
-81|Der Speicher (Netzlaufwerk) ist nicht verfügbar – die Aufnahme ist pausiert.
+81|Der Speicher (Netzlaufwerk oder USB-Laufwerk) ist nicht verfügbar – die Aufnahme ist pausiert.
 82|Das NAS antwortet nicht – es wird auf die lokale Festplatte aufgenommen ({gb} GB frei). Die Aufnahmen werden auf das NAS verschoben, sobald es wieder da ist.
 83|Speicher
 84|Zu Hause
@@ -121,8 +121,8 @@
 120|ArgusSen wird neu gestartet …
 121|ArgusSen antwortet noch nicht – lade die Seite gleich neu.
 122|Wähle, wo neue Aufnahmen gespeichert werden.
-123|Der Speicher ist nicht verfügbar – die Aufnahme ist pausiert, bis das Netzlaufwerk wieder da ist.
-124|Netzlaufwerke (NAS) werden in Home Assistant hinzugefügt: Einstellungen → System → Speicher → Netzwerkspeicher hinzufügen, mit Verwendung „Medien“. Die Aufnahmen werden im Ordner „argus“ auf dem Laufwerk gespeichert.
+123|Der Speicher ist nicht verfügbar – die Aufnahme ist pausiert, bis das Laufwerk wieder da ist.
+124|Netzlaufwerke (NAS) und USB-Laufwerke werden in Home Assistant hinzugefügt: Einstellungen → System → Speicher → Speicher hinzufügen, mit Verwendung „Medien“ (ein USB-Laufwerk als Typ „Lokale Festplatte“). Die Aufnahmen werden im Ordner „argus“ auf dem Laufwerk gespeichert.
 125|Sprache
 126|Automatisch
 127|Anzeige (dieses Gerät)
@@ -495,3 +495,4 @@ s70|ArgusSen ist nur für Administratoren – ein Administrator kann unter Einst
 442|Home-Assistant-Benutzer, die keine Administratoren sind, dürfen ArgusSen nutzen
 443|Aus: sie sehen in der Seitenleiste nur "ArgusSen ist nur für Administratoren".
 444|Home-Assistant-Benutzern, die keine Administratoren sind, Zugriff auf ArgusSen geben?
+445|Lokale Festplatte {n}

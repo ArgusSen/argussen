@@ -65,11 +65,20 @@ Choose the location under **Settings → Storage**:
 
 - **Home Assistant's own disk** (default) – recordings go to `/media/argus`.
 - **A network share (NAS)** – first add it in Home Assistant under *Settings → System → Storage →
-  Add network storage* with usage **Media**. It then appears in the list in ArgusSen, and
-  recordings are stored in a folder called `argus` on the share.
+  Add storage* (older versions: *Add network storage*) with usage **Media**. It then appears in the list
+  in ArgusSen, and recordings are stored in a folder called `argus` on the share.
+- **A USB drive or another local disk** – useful when Home Assistant runs from a small SD card. Plug it in and
+  add it in Home Assistant under *Settings → System → Storage → Add storage*, type **Local disk**, usage
+  **Media** (needs Home Assistant OS with Supervisor 2026.10.1 or newer). The drive must use a file system Home
+  Assistant can mount: ext4, exFAT, NTFS, FAT32, btrfs or f2fs. It then appears in the list in ArgusSen as
+  *Local disk*. A USB drive or SSD is much better for 24/7 recording than an SD card or a cheap USB stick.
 
-If the network share stops responding, ArgusSen keeps recording on the local disk and moves the
-recordings to the share when it is back.
+If the network share or USB drive stops responding (or is unplugged), ArgusSen keeps recording on Home Assistant's
+own disk and moves the recordings to the drive when it is back.
+
+A USB drive that is unplugged and plugged in again is mounted again by the ArgusSen integration (it asks Home Assistant
+to do it). Without the integration (MQTT only), Home Assistant keeps the old, dead mount: restart the system
+(*Settings → System → Restart → Reboot system*) to have the drive mounted again.
 
 When you change the storage, existing recordings are not moved: they can still be played back and are
 deleted when they expire.
@@ -88,7 +97,7 @@ Until you choose, the default follows the storage:
 |---|---|---|---|
 | Home Assistant's own disk below 128 GB | 3 days | 0 hours (HD only around events) | 30 days |
 | Home Assistant's own disk of 128 GB or more | 14 days | 24 hours | 30 days |
-| Network drive (NAS) | 14 days | 24 hours | 30 days |
+| Network drive (NAS) or USB / local disk | 14 days | 24 hours | 30 days |
 
 **Use the default** goes back to it.
 

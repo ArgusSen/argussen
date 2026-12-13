@@ -7,6 +7,7 @@ package main
 // at least one day of SD can be kept (depends on the disk size). Without "fallback_storage" = pause as before.
 
 import (
+	"errors"
 	"io"
 	"io/fs"
 	"log"
@@ -107,7 +108,33 @@ func (s *Server) mainOK() bool {
 			return false
 		}
 	}
-	return storageMounted(s.cfg.StorageMount) && statTimeout(s.cfg.Storage, 5*time.Second)
+	return storageMounted(s.cfg.StorageMount) && statTimeout(s.cfg.Storage, 5*time.Second) && writeProbe(s.cfg.Storage, 5*time.Second)
+}
+
+// writeProbe: can the drive be written to? A USB drive pulled out stays in /proc/mounts (Home Assistant still calls it
+// active) while every write fails with "Input/output error", and stat answers from cache – so only a real write shows it.
+// One fixed file is overwritten in place (no new file every 20 s in a NAS recycle bin). A FULL drive counts as present:
+// it answers, and the disk guard must be allowed to free space on it (it skips a storage that is "gone").
+func writeProbe(dir string, d time.Duration) bool {
+	ch := make(chan bool, 1)
+	go func() {
+		f, err := os.OpenFile(filepath.Join(dir, ".argus-probe"), os.O_WRONLY|os.O_CREATE, 0o644)
+		if err == nil {
+			if _, err = f.WriteAt([]byte{1}, 0); err == nil {
+				err = f.Sync()
+			}
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+		}
+		ch <- err == nil || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)
+	}()
+	select {
+	case ok := <-ch:
+		return ok
+	case <-time.After(d):
+		return false
+	}
 }
 
 // switchStorage switches between NAS and local storage; the cameras restart so ffmpeg writes to the new place.
@@ -160,7 +187,7 @@ func moveLocal() {
 		if moveErr != nil {
 			msg = " – stopped: " + moveErr.Error() + " (will retry later)"
 		}
-		log.Printf("Local storage: %d files (%.1f GB) moved to the NAS%s", n, float64(bytes)/1e9, msg)
+		log.Printf("Local storage: %d files (%.1f GB) moved back to the storage%s", n, float64(bytes)/1e9, msg)
 	}
 }
 

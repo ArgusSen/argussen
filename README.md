@@ -7,8 +7,9 @@ It records your cameras 24/7, detects people, cars, vans and bicycles with AI, a
 video, a timeline and events right in the Home Assistant sidebar. Everything stays on your own
 hardware – no cloud and no subscription.
 
-> **Version 1.2.4** – **day/night mode** and **IR lights** from Home Assistant (with a blueprint that follows the sun),
-> the **doorbell** button without Reolink's integration, and a fix for memory that grew over time. Version 1.2 brought
+> **Version 1.2.5** – recordings on a **USB drive** (Home Assistant's new local disk storage). Version 1.2.4 brought
+> **day/night mode** and **IR lights** from Home Assistant (with a blueprint that follows the sun), the **doorbell** button
+> without Reolink's integration, and a fix for memory that grew over time. Version 1.2 brought
 > a **live view a quarter of a second behind the camera**, **PTZ**, events on a **time axis** and your own camera order
 > ([what's new](argussen/CHANGELOG.md)). Tested on a home installation with Reolink and D-Link cameras;
 > feedback and bug reports are welcome under *Issues*.
@@ -45,9 +46,9 @@ hardware – no cloud and no subscription.
 - **Find cameras on the network** (ONVIF discovery and RTSP) when adding a camera.
 - **Login through Home Assistant** – no extra users or passwords. HA administrators are ArgusSen
   administrators; others can be limited to certain cameras.
-- **Storage on Home Assistant's disk or a NAS**, chosen inside ArgusSen, with an optional limit for how much space
-  ArgusSen may use – the oldest recordings are deleted first, never protected events. If the NAS stops
-  responding, recording continues locally and is moved to the NAS when it is back.
+- **Storage on Home Assistant's disk, a NAS or a USB drive**, chosen inside ArgusSen, with an optional limit for how much
+  space ArgusSen may use – the oldest recordings are deleted first, never protected events. If the NAS or USB drive stops
+  responding (or is unplugged), recording continues locally and is moved over when it is back.
 - **Built-in AI (optional)** using [Blue Onyx](https://github.com/xnorpx/blue-onyx) and ONNX
   Runtime – or use your own Blue Onyx / CodeProject.AI server, or no AI at all.
 - **A real Home Assistant integration** – set up with one click: cameras with live video for every

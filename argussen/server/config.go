@@ -125,6 +125,7 @@ type Config struct {
 	PreferRetryMin    int               `json:"prefer_retry_min"`     // on a fallback method: try the preferred one every N minutes (default 30)
 	WebDir            string            `json:"web_dir"`              // the web version of the app – shown ONLY on the local network
 	MQTT              *MQTTConfig       `json:"mqtt"`                 // Home Assistant via MQTT discovery (left out = off)
+	StorageKind       string            `json:"-"`                    // HA app: "network" or "disk" for the chosen drive (storage.json)
 	StorageMount      string            `json:"storage_mount"`        // network drive mount point: if it is missing, recording falls back/pauses (storagechoice.go, store.go)
 	FallbackStorage   string            `json:"fallback_storage"`     // local folder recorded to while the NAS is gone (store.go)
 	FallbackMinFreeGB float64           `json:"fallback_min_free_gb"` // keep this much free locally (default 3 GB)

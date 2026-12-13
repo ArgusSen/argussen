@@ -1703,7 +1703,7 @@ SCREENS.status = (root, p, ctx) => {
     const ver = NATIVE ? NATIVE.versionName() : 'web';
     const items = [el('div', { class: 'logo-large', html: ICON.eyeColour + '<b>ARGUSSEN</b>' },
       el('span', { class: 'hint' }, 'App ' + ver + (d ? ' · server ' + d.version + ' · ' + tr('up') + ' ' + uptime(sys.uptime_s) : '')))];
-    if (sys && sys.storage_ok === false) items.push(el('p', { class: 'errorText' }, tr('The storage (network drive) is not available – recording is paused.')));
+    if (sys && sys.storage_ok === false) items.push(el('p', { class: 'errorText' }, tr('The storage (network drive or USB drive) is not available – recording is paused.')));
     if (sys && sys.storage_low) items.push(el('p', { class: 'errorText' }, tr('The storage is almost full and only recordings around protected events are left. Protect fewer events, keep recordings for a shorter time or free space.')));
     if (sys && sys.ai_note === 'experimental') items.push(el('p', { class: 'hint do' }, tr('The built-in AI is experimental on this machine (ARM, e.g. Raspberry Pi) and may be slow.')));
     if (sys && sys.storage_local) items.push(el('p', { class: 'errorText' }, tr('The NAS is not responding – recording to the local disk ({gb} GB free). Recordings are moved to the NAS when it is back.', { gb: Math.round(sys.nas.free_gb || 0) })));
@@ -1929,8 +1929,8 @@ SCREENS.set_storage = (root) => {
           for (const x of row) { const v = x.dataset.apiPath === selected; x.classList.toggle('selected', v); x.setAttribute('aria-pressed', v ? 'true' : 'false'); }
           saveBtn.disabled = selected === d.current;
         } },
-      el('span', { class: 'mi', html: p.type === 'local' ? MENU_ICON.storage : MENU_ICON.network }),
-      el('span', { class: 'mt' }, el('b', {}, (p.type === 'local' ? tr(p.name) : tr('Network drive {n}', { n: p.name.replace(/^Network drive /, '') })) + (p.current ? ' · ' + tr('in use') : '')),
+      el('span', { class: 'mi', html: p.type === 'network' ? MENU_ICON.network : MENU_ICON.storage }),
+      el('span', { class: 'mt' }, el('b', {}, (p.type === 'local' ? tr(p.name) : p.type === 'disk' ? tr('Local disk {n}', { n: p.name.replace(/^Local disk /, '') }) : tr('Network drive {n}', { n: p.name.replace(/^Network drive /, '') })) + (p.current ? ' · ' + tr('in use') : '')),
         el('small', {}, !p.mounted ? tr('Not available right now') : tr('{free} free of {total}', { free: gb(p.free_gb), total: gb(p.total_gb) }) + ' · ' + p.path)));
       b.dataset.apiPath = p.path;
       return b;
@@ -1959,9 +1959,9 @@ SCREENS.set_storage = (root) => {
     }
     content.replaceChildren(
       d.ok ? el('p', { class: 'hint lead' }, tr('Choose where new recordings are stored.'))
-        : el('p', { class: 'errorText' }, tr('The storage is not available – recording is paused until the network drive is back.')),
+        : el('p', { class: 'errorText' }, tr('The storage is not available – recording is paused until the drive is back.')),
       el('div', { style: 'display:flex;flex-direction:column;gap:6px' }, ...row),
-      el('p', { class: 'hint do' }, tr('Network drives (NAS) are added in Home Assistant: Settings → System → Storage → Add network storage, with usage "Media". Recordings are stored in the folder "argus" on the drive.')),
+      el('p', { class: 'hint do' }, tr('Network drives (NAS) and USB drives are added in Home Assistant: Settings → System → Storage → Add storage, with usage "Media" (a USB drive as type "Local disk"). Recordings are stored in the folder "argus" on the drive.')),
       saveBtn, status, retentionBox(d, gb));
   };
   shown();

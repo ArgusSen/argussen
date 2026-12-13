@@ -79,7 +79,7 @@
 78|Gebeurtenis verwijderen? Dit kan niet ongedaan worden gemaakt.
 79|Status
 80|actief
-81|De opslag (netwerkschijf) is niet beschikbaar – de opname is gepauzeerd.
+81|De opslag (netwerkschijf of USB-schijf) is niet beschikbaar – de opname is gepauzeerd.
 82|De NAS reageert niet – er wordt opgenomen op de lokale schijf ({gb} GB vrij). De opnames worden naar de NAS verplaatst zodra die terug is.
 83|Opslag
 84|Thuis
@@ -121,8 +121,8 @@
 120|ArgusSen wordt herstart …
 121|ArgusSen reageert nog niet – laad de pagina zo opnieuw.
 122|Kies waar nieuwe opnames worden opgeslagen.
-123|De opslag is niet beschikbaar – de opname is gepauzeerd tot de netwerkschijf terug is.
-124|Netwerkschijven (NAS) voeg je toe in Home Assistant: Instellingen → Systeem → Opslag → Netwerkopslag toevoegen, met gebruik "Media". De opnames komen in de map "argus" op de schijf.
+123|De opslag is niet beschikbaar – de opname is gepauzeerd tot de schijf terug is.
+124|Netwerkschijven (NAS) en USB-schijven voeg je toe in Home Assistant: Instellingen → Systeem → Opslag → Opslag toevoegen, met gebruik "Media" (een USB-schijf als type "Lokale schijf"). De opnames komen in de map "argus" op de schijf.
 125|Taal
 126|Automatisch
 127|Weergave (dit apparaat)
@@ -495,3 +495,4 @@ s70|ArgusSen is alleen voor beheerders – een beheerder kan toegang geven onder
 442|Home Assistant-gebruikers die geen beheerder zijn, mogen ArgusSen gebruiken
 443|Uit: ze zien in de zijbalk alleen "ArgusSen is alleen voor beheerders".
 444|Home Assistant-gebruikers die geen beheerder zijn toegang geven tot ArgusSen?
+445|Lokale schijf {n}

@@ -6,7 +6,9 @@ package main
 //	event: cam     {"id","name","online","motion"}                                                       – when it changes
 //	event: event   an event (as in /api/events) when it starts, gets new objects or ends
 //	event: home    {"home": bool}                                                                         – admins only
-//	event: storage {"storage_low": bool}
+//	event: storage {"storage_low": bool, "drive_down": "<name>"}  – drive_down: the Home Assistant storage (/media/<name>)
+//	               holding the recordings fails its check; the integration asks Supervisor to mount it again (a USB drive
+//	               that was pulled out and put back is otherwise not mounted again)
 //	event: cameras {"changed": true}                                                                       – a camera was added, changed, switched on/off or deleted
 //
 // A comment line is sent every 20 seconds so connections through proxies stay open. Each user only gets the cameras
@@ -77,6 +79,7 @@ func (s *Server) camLiveStates() []camLive {
 func (s *Server) watchForStream() {
 	prev := map[string]camLive{}
 	var prevHome, prevLow bool
+	prevDown, downSent := "", time.Time{}
 	first := true
 	for range time.Tick(time.Second) {
 		for _, c := range s.camLiveStates() {
@@ -91,10 +94,16 @@ func (s *Server) watchForStream() {
 		if !first && home != prevHome {
 			hub.publish("home", "", map[string]bool{"home": home})
 		}
-		if !first && low != prevLow {
-			hub.publish("storage", "", map[string]bool{"storage_low": low})
+		down := s.driveDownName()
+		// while a Home Assistant storage is down, repeat it every 2 minutes – the integration asks for a new mount each time
+		if down != "" && time.Since(downSent) >= 2*time.Minute {
+			prevDown = ""
 		}
-		prevHome, prevLow, first = home, low, false
+		if !first && (low != prevLow || down != prevDown) {
+			downSent = time.Now()
+			hub.publish("storage", "", map[string]any{"storage_low": low, "drive_down": down})
+		}
+		prevHome, prevLow, prevDown, first = home, low, down, false
 	}
 }
 
@@ -122,7 +131,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		fl.Flush()
 		return err == nil
 	}
-	start := map[string]any{"storage_low": s.storageLow.Load()}
+	start := map[string]any{"storage_low": s.storageLow.Load(), "drive_down": s.driveDownName()}
 	cams := []camLive{}
 	for _, c := range s.camLiveStates() {
 		if u.CanSee(c.ID) {
@@ -157,4 +166,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+func (s *Server) driveDownName() string {
+	v, _ := s.driveDown.Load().(string)
+	return v
 }

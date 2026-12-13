@@ -111,3 +111,7 @@ v17|det nuvarande lösenordet är fel
 93|Kamera %s fick IR-ljus satt till %s av %s
 94|%s: kunde inte ställa in IR-ljuset: %v
 95|Home Assistant-användare som inte är administratörer: åtkomst %s av %s
+96|FEL: lagringen (%s) svarar inte – spelar in lokalt i %s tills den är tillbaka
+97|Lagringen (%s) är tillbaka – spelar in där igen och flyttar över de lokala inspelningarna
+98|FEL: lagringen %s är inte tillgänglig (enheten svarar inte) – inspelning pausad
+99|Lokal lagring: %d filer (%.1f GB) flyttade tillbaka till lagringen%s

@@ -88,7 +88,7 @@ func main() {
 	if cfg.StorageMount != "" && !srv.mainOK() {
 		if store.local != "" {
 			store.useLocal.Store(true)
-			log.Printf("ERROR: the NAS (%s) is not responding – recording locally in %s until it is back", cfg.Storage, store.local)
+			log.Printf("ERROR: the storage (%s) is not responding – recording locally in %s until it is back", cfg.Storage, store.local)
 		} else {
 			srv.storagePaused.Store(true)
 			log.Printf("ERROR: storage %s is not available (network drive not mounted) – waiting to record", cfg.Storage)

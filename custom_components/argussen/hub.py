@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass, field
 import logging
 from typing import Any
@@ -12,6 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.hassio import is_hassio
 
 from .api import ArgusSenAuthError, ArgusSenClient, ArgusSenError
 from .const import BUS_EVENT, DOMAIN, signal_update
@@ -80,6 +82,7 @@ class ArgusSenHub:
         self._reload_later = None
         self.home: bool | None = None
         self.storage_low = False
+        self._drive_reloaded = 0.0  # when this integration last asked Supervisor to mount the storage again
         self.connected = False
         self._was_connected = False
         self._seen: dict[int, set[str]] = {}  # objects already reported per event (event entities/bus)
@@ -148,6 +151,26 @@ class ArgusSenHub:
         async_dispatcher_send(self.hass, signal_update(self.entry.entry_id))
 
     @callback
+    def _drive_down(self, name: str | None) -> None:
+        """The Home Assistant storage holding ArgusSen's recordings fails its check (e.g. a USB drive pulled out and put
+        back: Home Assistant keeps the dead mount). Ask Supervisor to mount it again – the app itself may not, that needs
+        Supervisor's manager role. At most once every 100 seconds (ArgusSen repeats it every 2 minutes while the storage
+        is down)."""
+        if not name or not self.admin or not is_hassio(self.hass) or time.monotonic() - self._drive_reloaded < 100:
+            return
+        self._drive_reloaded = time.monotonic()
+        self.hass.async_create_task(self._reload_drive(name))
+
+    async def _reload_drive(self, name: str) -> None:
+        from homeassistant.components.hassio import get_supervisor_client  # only on Home Assistant OS/Supervised
+
+        try:
+            await get_supervisor_client(self.hass).mounts.reload_mount(name)
+            _LOGGER.warning("ArgusSen's storage %s did not respond – asked Home Assistant to mount it again", name)
+        except Exception as err:  # noqa: BLE001 – Supervisor missing, mount removed, …: ArgusSen keeps recording locally
+            _LOGGER.warning("ArgusSen's storage %s does not respond and could not be mounted again: %s", name, err)
+
+    @callback
     def _handle(self, kind: str, data: dict[str, Any]) -> None:
         if kind == "state":
             ids = {c["id"] for c in data.get("cams", [])}
@@ -161,6 +184,7 @@ class ArgusSenHub:
                 cam.ringing = bool(c.get("ringing"))
             self.home = data.get("home")
             self.storage_low = bool(data.get("storage_low"))
+            self._drive_down(data.get("drive_down"))
             if not self.connected and self._was_connected:
                 # back after a break – the app may have been updated with a new version of this integration
                 self.hass.async_create_task(async_check_files(self.hass))
@@ -176,6 +200,7 @@ class ArgusSenHub:
             self.home = bool(data.get("home"))
         elif kind == "storage":
             self.storage_low = bool(data.get("storage_low"))
+            self._drive_down(data.get("drive_down"))
         elif kind == "cameras":
             # a camera was added, changed, switched on/off or deleted in ArgusSen: set the integration up again
             self.hass.config_entries.async_schedule_reload(self.entry.entry_id)

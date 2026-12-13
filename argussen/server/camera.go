@@ -294,7 +294,7 @@ func (r *CamRunner) loop(ctx context.Context, stream string, run func(context.Co
 			r.protoMu.Lock()
 			n := len(r.pstate[stream].list)
 			r.protoMu.Unlock()
-			if n > 1 && (time.Since(failingSince) >= switchAfter || fastFails >= fastFailLimit) {
+			if n > 1 && !(err != nil && isOutputError(err.Error())) && (time.Since(failingSince) >= switchAfter || fastFails >= fastFailLimit) {
 				reason := "could not run for 5 min"
 				if fastFails >= fastFailLimit {
 					reason = "fails immediately"
@@ -799,4 +799,12 @@ func (r *CamRunner) runSub(ctx context.Context) error {
 		}
 	}
 	return ll.err(werr)
+}
+
+// isOutputError: ffmpeg stopped because it could not write (drive pulled out or full) – the camera connection is fine,
+// so the connection method must not be switched. ffmpeg names the output "out#…"; the storage check handles the drive.
+// Only a drive error counts: "out#… Invalid argument" means a broken stream from the camera, where switching the method helps.
+func isOutputError(msg string) bool {
+	return strings.Contains(msg, "out#") && (strings.Contains(msg, "Input/output error") ||
+		strings.Contains(msg, "No space left on device") || strings.Contains(msg, "Read-only file system"))
 }

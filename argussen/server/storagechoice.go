@@ -13,12 +13,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -29,14 +31,15 @@ const localStorageDir = "/media/argus"
 
 type storageChoice struct {
 	Path     string   `json:"path"`
-	Mount    string   `json:"mount"`    // the network drive's mount point ("" = HA's own disk)
+	Mount    string   `json:"mount"`    // the dedicated drive's mount point ("" = HA's own disk)
+	Kind     string   `json:"kind"`     // "network" or "disk" (empty in files from before 1.2.5 = network)
 	Previous []string `json:"previous"` // earlier places: their recordings are still played back and cleaned up by age
 }
 
 type storagePlace struct {
 	Path    string  `json:"path"`
 	Name    string  `json:"name"`
-	Type    string  `json:"type"` // "local" or "network"
+	Type    string  `json:"type"` // "local" (Home Assistant's own disk), "network" or "disk" (a USB drive or other local disk)
 	Mounted bool    `json:"mounted"`
 	Current bool    `json:"current"`
 	FreeGB  float64 `json:"free_gb"`
@@ -63,41 +66,88 @@ func applyStorageChoice(cfg *Config) {
 	}
 	var v storageChoice
 	if json.Unmarshal(b, &v) == nil && v.Path != "" {
-		cfg.Storage, cfg.StorageMount, cfg.PreviousStorage = v.Path, v.Mount, v.Previous
+		cfg.Storage, cfg.StorageMount, cfg.PreviousStorage, cfg.StorageKind = v.Path, v.Mount, v.Previous, v.Kind
 	}
 }
 
-// netMounts: network drives (cifs/nfs) mounted directly under /media.
-func netMounts() map[string]string {
-	out := map[string]string{}
+// Kinds of drive under /media. Network drives (cifs/nfs) are added in Home Assistant as network storage; local disks
+// (a USB drive or a second internal disk) as local storage – Supervisor 2026.10.1 and newer mounts them the same way,
+// directly under /media/<name>. Both are dedicated drives that can go away, unlike Home Assistant's own disk.
+var networkFS = map[string]bool{"cifs": true, "smb3": true, "nfs": true, "nfs4": true}
+var diskFS = map[string]bool{"ext2": true, "ext3": true, "ext4": true, "vfat": true, "exfat": true, "ntfs": true, "ntfs3": true,
+	"btrfs": true, "f2fs": true, "xfs": true, "fuseblk": true}
+
+// driveKind: "network", "disk" or "" for a file system type from /proc/mounts.
+func driveKind(fsType string) string {
+	switch {
+	case networkFS[fsType]:
+		return "network"
+	case diskFS[fsType]:
+		return "disk"
+	}
+	return ""
+}
+
+// wakeMount: Home Assistant mounts its storages on first access (systemd automount – /proc/mounts shows only "autofs" until
+// then, and a USB drive that was pulled out and put back is mounted again on the next access). statfs triggers it; a
+// network drive that does not answer must not hold us up.
+func wakeMount(p string) {
+	done := make(chan struct{})
+	go func() {
+		var st syscall.Statfs_t
+		syscall.Statfs(p, &st)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+	}
+}
+
+// mediaDrives: network drives and local disks mounted directly under /media (mount point → "network"/"disk").
+// wake: first touch every folder in /media so storages that have not been used yet get mounted (the storage page);
+// the disk guard and the retention only ask about the drive in use, which is mounted already.
+func mediaDrives(wake bool) map[string]string {
+	if ents, err := os.ReadDir("/media"); wake && err == nil {
+		for _, e := range ents {
+			if e.IsDir() {
+				wakeMount(filepath.Join("/media", e.Name()))
+			}
+		}
+	}
 	f, err := os.Open("/proc/mounts")
 	if err != nil {
-		return out
+		return map[string]string{}
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
+	return parseMediaDrives(f)
+}
+
+// parseMediaDrives: the drives directly under /media in a /proc/mounts listing ("autofs" entries – a storage not mounted
+// yet – are left out).
+func parseMediaDrives(r io.Reader) map[string]string {
+	out := map[string]string{}
+	sc := bufio.NewScanner(r)
 	for sc.Scan() {
 		p := strings.Fields(sc.Text())
 		if len(p) < 3 {
 			continue
 		}
 		mp := strings.ReplaceAll(p[1], `\040`, " ")
-		switch p[2] {
-		case "cifs", "smb3", "nfs", "nfs4":
-			if filepath.Dir(mp) == "/media" {
-				out[mp] = p[2]
-			}
+		if k := driveKind(p[2]); k != "" && filepath.Dir(mp) == "/media" {
+			out[mp] = k
 		}
 	}
 	return out
 }
 
-// storageMounted: is the network drive (cifs/nfs) mounted on mount? Used both in the HA app (/media/<drive>)
-// and on an ordinary server ("storage_mount": "/mnt/nas"). "" = nothing to check.
+// storageMounted: is the dedicated drive (network drive or local disk) mounted on mount? Used both in the HA app
+// (/media/<drive>) and on an ordinary server ("storage_mount": "/mnt/nas"). "" = nothing to check.
 func storageMounted(mount string) bool {
 	if mount == "" {
 		return true
 	}
+	wakeMount(mount)
 	f, err := os.Open("/proc/mounts")
 	if err != nil {
 		return true // cannot check – do not stop the recording
@@ -106,11 +156,8 @@ func storageMounted(mount string) bool {
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		p := strings.Fields(sc.Text())
-		if len(p) >= 3 && strings.ReplaceAll(p[1], `\040`, " ") == mount {
-			switch p[2] {
-			case "cifs", "smb3", "nfs", "nfs4":
-				return true
-			}
+		if len(p) >= 3 && strings.ReplaceAll(p[1], `\040`, " ") == mount && driveKind(p[2]) != "" {
+			return true
 		}
 	}
 	return false
@@ -135,9 +182,14 @@ func (s *Server) storagePlaces() []storagePlace {
 		return []storagePlace{p}
 	}
 	places := []storagePlace{{Path: localStorageDir, Name: "Home Assistant's own disk", Type: "local", Mounted: true}}
-	for mp := range netMounts() {
-		places = append(places, storagePlace{Path: filepath.Join(mp, "argus"), Name: "Network drive " + filepath.Base(mp), Type: "network", Mounted: true})
+	for mp, kind := range mediaDrives(true) {
+		name := "Network drive "
+		if kind == "disk" {
+			name = "Local disk "
+		}
+		places = append(places, storagePlace{Path: filepath.Join(mp, "argus"), Name: name + filepath.Base(mp), Type: kind, Mounted: true})
 	}
+	sort.Slice(places[1:], func(i, j int) bool { return places[1+i].Path < places[1+j].Path })
 	found := false
 	for i := range places {
 		if places[i].Path == s.cfg.Storage {
@@ -148,6 +200,9 @@ func (s *Server) storagePlaces() []storagePlace {
 		typ, placeName := "local", "Current storage"
 		if s.cfg.StorageMount != "" {
 			typ, placeName = "network", "Network drive "+filepath.Base(s.cfg.StorageMount)
+			if s.cfg.StorageKind == "disk" {
+				typ, placeName = "disk", "Local disk "+filepath.Base(s.cfg.StorageMount)
+			}
 		}
 		places = append(places, storagePlace{Path: s.cfg.Storage, Name: placeName, Type: typ, Current: true, Mounted: storageMounted(s.cfg.StorageMount)})
 	}
@@ -335,8 +390,8 @@ func (s *Server) putStorage(w http.ResponseWriter, r *http.Request) {
 			v.Previous = append(v.Previous, p)
 		}
 	}
-	if chosen.Type == "network" {
-		v.Mount = filepath.Dir(chosen.Path)
+	if chosen.Type == "network" || chosen.Type == "disk" {
+		v.Mount, v.Kind = filepath.Dir(chosen.Path), chosen.Type
 	}
 	if err := os.MkdirAll(v.Path, 0o755); err != nil {
 		jsonErr(w, 500, "cannot write there: "+err.Error())
@@ -388,13 +443,22 @@ func (s *Server) watchStorage() {
 		} else {
 			bad, good = bad+1, 0
 		}
+		// a Home Assistant storage (/media/<name>) that fails: tell the integration, which can have it mounted again
+		if s.cfg.Ingress && filepath.Dir(s.cfg.StorageMount) == "/media" {
+			switch {
+			case bad >= 2:
+				s.driveDown.Store(filepath.Base(s.cfg.StorageMount))
+			case good >= 1:
+				s.driveDown.Store("")
+			}
+		}
 		if store.local != "" {
 			switch {
 			case bad >= 2 && !store.useLocal.Load():
-				log.Printf("ERROR: the NAS (%s) is not responding – recording locally in %s until it is back", s.cfg.Storage, store.local)
+				log.Printf("ERROR: the storage (%s) is not responding – recording locally in %s until it is back", s.cfg.Storage, store.local)
 				s.switchStorage(true)
 			case good >= 2 && store.useLocal.Load():
-				log.Printf("The NAS (%s) is back – recording to the NAS again and moving the local recordings over", s.cfg.Storage)
+				log.Printf("The storage (%s) is back – recording there again and moving the local recordings over", s.cfg.Storage)
 				s.switchStorage(false)
 				go moveLocal()
 			case good >= 1 && !store.useLocal.Load():
@@ -405,7 +469,7 @@ func (s *Server) watchStorage() {
 			switch {
 			case bad >= 2 && !paused:
 				s.storagePaused.Store(true)
-				log.Printf("ERROR: storage %s is not available (network drive not responding) – recording paused", s.cfg.Storage)
+				log.Printf("ERROR: storage %s is not available (the drive is not responding) – recording paused", s.cfg.Storage)
 				for _, id := range s.camIDs() {
 					s.stopCam(id)
 				}

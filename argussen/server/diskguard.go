@@ -62,9 +62,10 @@ func minFreeFor(cfg *Config, root string) float64 {
 	return max(10, total*0.10)
 }
 
-// isNetwork: whether a folder is on a network drive (cifs/nfs).
+// isNetwork: whether a folder is on a dedicated drive under /media – a network drive (cifs/nfs) or a local disk such as a
+// USB drive – rather than on Home Assistant's own disk.
 func isNetwork(p string) bool {
-	for mp := range netMounts() {
+	for mp := range mediaDrives(false) {
 		if p == mp || strings.HasPrefix(p, mp+"/") {
 			return true
 		}

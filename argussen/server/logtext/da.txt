@@ -111,3 +111,7 @@ v17|den nuværende adgangskode er forkert
 93|Kamera %s fik IR-lys sat til %s af %s
 94|%s: kunne ikke sætte IR-lyset: %v
 95|Home Assistant-brugere, der ikke er administratorer: adgang %s af %s
+96|FEJL: lageret (%s) svarer ikke – optager lokalt i %s, til det er tilbage
+97|Lageret (%s) er tilbage – optager der igen og flytter de lokale optagelser over
+98|FEJL: lageret %s er ikke tilgængeligt (drevet svarer ikke) – optagelse sat på pause
+99|Lokalt lager: %d filer (%.1f GB) flyttet tilbage til lageret%s
