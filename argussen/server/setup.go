@@ -10,7 +10,9 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -37,11 +39,15 @@ func (s *Server) postSetup(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 403, "ArgusSen is already set up – log in")
 		return
 	}
+	if !ownPage(r) {
+		jsonErr(w, 403, "the first administrator can only be created from ArgusSen's own page, opened with the server's IP address or local name")
+		return
+	}
 	if !lanRequest(r) && !trustedLAN(r) {
 		jsonErr(w, 403, "the first administrator can only be created from the local network")
 		return
 	}
-	name := strings.TrimSpace(req.User)
+	name := oneLine(strings.TrimSpace(req.User))
 	if name == "" || len(name) > 64 {
 		jsonErr(w, 400, "give a username")
 		return
@@ -59,11 +65,36 @@ func (s *Server) postSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := clientIP(r)
 	log.Printf("User %s created by %s", name, "the first start")
-	tok, u, err := s.auth.Login(ip, name, req.Password, req.Device)
+	tok, u, err := s.auth.Login(ip, name, req.Password, short(req.Device))
 	if err != nil {
 		jsonErr(w, 500, err.Error())
 		return
 	}
-	s.auth.Record(Access{Type: "login", UserName: u.Name, IP: ip, Origin: s.origin(r), Device: req.Device})
+	s.auth.Record(Access{Type: "login", UserName: u.Name, IP: ip, Origin: s.origin(r), Device: short(req.Device)})
 	writeJSON(w, map[string]any{"token": tok, "user": u})
+}
+
+// ownPage: any web site open in a browser at home can send requests to the server; it must not be able to make itself the
+// administrator. So the request must come from ArgusSen's own page (Origin), and the page must not have a public name: a
+// site can let its own name point to the server (DNS rebinding). Behind a trusted proxy the name is the proxy's business.
+func ownPage(r *http.Request) bool {
+	if o := r.Header.Get("Origin"); o != "" {
+		if u, err := url.Parse(o); err != nil || u.Host != r.Host {
+			return false
+		}
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if fromProxy(r) || net.ParseIP(host) != nil || !strings.Contains(host, ".") {
+		return true
+	}
+	for _, end := range []string{".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain"} { // never on the internet
+		if strings.HasSuffix(host, end) {
+			return true
+		}
+	}
+	return false
 }

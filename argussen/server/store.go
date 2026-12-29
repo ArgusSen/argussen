@@ -13,6 +13,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -61,12 +62,29 @@ func (st *Store) Roots() []string {
 	default:
 		out = []string{st.main, st.local}
 	}
+	out = slices.DeleteFunc(out, hung)
 	for _, p := range st.previous {
 		if fi, err := os.Stat(filepath.Join(p, "rec")); err == nil && fi.IsDir() {
 			out = append(out, p)
 		}
 	}
+	if len(out) == 0 {
+		out = []string{st.Active()}
+	}
 	return out
+}
+
+// hung: a check of this drive has not returned for 5 s (see withTimeout). Whoever looks for a file there would hang too, and
+// each would hold a thread.
+func hung(root string) bool {
+	for _, k := range []string{"stat:", "write:", "thumb:"} {
+		if v, ok := probesBusy.Load(k + root); ok {
+			if t := v.(*atomic.Int64).Load(); t != 0 && time.Now().UnixNano()-t > int64(5*time.Second) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Find: the full path of a file (relative to the storage root), where it exists.
@@ -90,8 +108,31 @@ func (st *Store) Remove(rel string) {
 
 // statTimeout: does the path answer within the time? (a hanging NAS must not lock ArgusSen)
 func statTimeout(p string, d time.Duration) bool {
+	return withTimeout("stat:"+p, d, func() bool { _, err := os.Stat(p); return err == nil })
+}
+
+var probesBusy sync.Map // key → *atomic.Int64: when the file system call that has not returned yet began (0 = none)
+
+// retryHung: after this long, a new call is tried although the old one still hangs – the drive may have been mounted
+// again since. At most 144 extra threads a day.
+var retryHung = 10 * time.Minute
+
+// withTimeout runs fn and gives up after d (false). A call on a hanging drive never returns and holds an OS thread, so
+// while the previous call for the same key still hangs, no new one is started (false at once) – otherwise every check
+// (every 20 s) would leave one more thread, and Go stops the program at 10,000 threads.
+func withTimeout(key string, d time.Duration, fn func() bool) bool {
+	v, _ := probesBusy.LoadOrStore(key, new(atomic.Int64))
+	busy := v.(*atomic.Int64)
+	now, old := time.Now().UnixNano(), busy.Load()
+	if old != 0 && now-old < int64(retryHung) || !busy.CompareAndSwap(old, now) {
+		return false
+	}
 	ch := make(chan bool, 1)
-	go func() { _, err := os.Stat(p); ch <- err == nil }()
+	go func() {
+		ok := fn()
+		busy.CompareAndSwap(now, 0) // before the answer, so the caller can ask again at once
+		ch <- ok
+	}()
 	select {
 	case ok := <-ch:
 		return ok
@@ -116,8 +157,7 @@ func (s *Server) mainOK() bool {
 // One fixed file is overwritten in place (no new file every 20 s in a NAS recycle bin). A FULL drive counts as present:
 // it answers, and the disk guard must be allowed to free space on it (it skips a storage that is "gone").
 func writeProbe(dir string, d time.Duration) bool {
-	ch := make(chan bool, 1)
-	go func() {
+	return withTimeout("write:"+dir, d, func() bool {
 		f, err := os.OpenFile(filepath.Join(dir, ".argus-probe"), os.O_WRONLY|os.O_CREATE, 0o644)
 		if err == nil {
 			if _, err = f.WriteAt([]byte{1}, 0); err == nil {
@@ -127,22 +167,14 @@ func writeProbe(dir string, d time.Duration) bool {
 				err = cerr
 			}
 		}
-		ch <- err == nil || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)
-	}()
-	select {
-	case ok := <-ch:
-		return ok
-	case <-time.After(d):
-		return false
-	}
+		return err == nil || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)
+	})
 }
 
 // switchStorage switches between NAS and local storage; the cameras restart so ffmpeg writes to the new place.
 func (s *Server) switchStorage(local bool) {
 	store.useLocal.Store(local)
-	for _, id := range s.camIDs() {
-		s.stopCam(id)
-	}
+	s.stopCams()
 	os.MkdirAll(store.Active(), 0o755)
 	for _, c := range cams.All() {
 		s.startCam(c)

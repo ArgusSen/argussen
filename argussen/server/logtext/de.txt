@@ -115,3 +115,21 @@ v17|das aktuelle Passwort ist falsch
 97|Der Speicher (%s) ist zurück – nehme dort wieder auf und verschiebe die lokalen Aufnahmen
 98|FEHLER: Speicher %s ist nicht verfügbar (das Laufwerk antwortet nicht) – Aufnahme pausiert
 99|Lokaler Speicher: %d Dateien (%.1f GB) zurück in den Speicher verschoben%s
+100|, %.0f GB frei im Speicher
+101|%s/%s: Ton ist eingeschaltet, aber die Kamera sendet keinen – prüfen Sie, ob ihr Mikrofon eingeschaltet ist
+102|%s/%s: der Ton der Kamera ist %s – wird in AAC umgewandelt (braucht etwas CPU; wählen Sie AAC in der Kamera, um das zu vermeiden)
+103|Kamera %s: Ton eingeschaltet von %s
+104|Kamera %s: Ton ausgeschaltet von %s
+105|%s/%s: mit Ton wurde nichts aufgenommen – neuer Versuch ohne Ton
+106|%s: die KI bekommt das kleine Bild, das in voller Auflösung konnte nicht entpackt werden: %v
+107|%s/%s: %d Dekodierfehler in 3 s – verbinde neu
+108|FEHLER: Die Datenbank war beschädigt – die Kopie vom %s wird verwendet, später Gespeichertes fehlt
+109|FEHLER: Die Datenbank ist beschädigt – ArgusSen startet neu und verwendet die Kopie
+110|FEHLER: Die Kopie der Datenbank konnte nicht erstellt werden: %v
+111|%s: FEHLER: unerwarteter Fehler: %v
+112|FEHLER: ArgusSen hat sich selbst beendet (Code %s) und wurde neu gestartet
+113|Speicher: %d leere Aufnahmen gelöscht
+114|KI: %s, Grafikchip %s, gewählt von %s
+v18|kein Bild seit 20 s
+v19|Aufnahme nicht möglich: das Laufwerk antwortet nicht
+v20|unerwarteter Fehler

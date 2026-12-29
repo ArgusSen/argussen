@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"argus/bc"
+	"argus/media"
 )
 
 // bcTest fetches a stream via Reolink's own protocol for a number of seconds and saves the raw video (debugging).
@@ -39,16 +40,17 @@ func bcTest(cfg *Config, args []string) int {
 	var st bc.Stats
 	start := time.Now()
 	var first time.Duration = -1
-	var mux *bc.TSMuxer
+	var mux *media.TSMuxer
+	var clock media.Clock
 	if strings.HasSuffix(args[3], ".ts") {
-		mux = bc.NewTSMuxer(f)
+		mux = &media.TSMuxer{}
 	}
 	err = bc.Stream(ctx, cam.Host+":9000", cam.user, cam.pass, args[1], func(fr bc.Frame) {
 		if first < 0 {
 			first = time.Since(start)
 		}
 		if mux != nil {
-			mux.WriteFrame(fr)
+			f.Write(mux.Append(nil, media.Packet{Key: fr.Key, HEVC: fr.Codec == "H265", Data: fr.Data}.At(clock.Video(fr.Micros)), 0))
 		} else {
 			f.Write(fr.Data)
 		}

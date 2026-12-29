@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -72,17 +73,44 @@ func TestWriteProbe(t *testing.T) {
 	}
 }
 
-func TestOutputErrorKeepsTheMethod(t *testing.T) {
-	for msg, want := range map[string]bool{
-		"[out#0/segment @ 0x55d353d493c0] Could not write header (incorrect codec parameters ?): Input/output error": true,
-		"[out#0/segment @ 0x5651] Error writing trailer: No space left on device":                                    true,
-		"[out#0/segment @ 0x5651] Could not write header (incorrect codec parameters ?): Invalid argument":           false,
-		"Error opening input: Input/output error":                                                                    false,
-		"dial tcp 192.0.2.5:9000: connect: no route to host":                                                         false,
-		"[in#0 @ 0x55c0] Error opening input: Invalid data found when processing input":                              false,
+func TestDriveDownDue(t *testing.T) {
+	t0 := time.Unix(1000, 0)
+	for _, c := range []struct {
+		down, prev string
+		since      time.Duration
+		want       bool
+	}{
+		{"usb", "", 0, true},                     // goes down: sent at once
+		{"usb", "usb", 119 * time.Second, false}, // still down: not before 2 min
+		{"usb", "usb", 120 * time.Second, true},  // still down: repeated after 2 min
+		{"", "usb", 0, true},                     // back: the empty value is sent once
+		{"", "", 10 * time.Minute, false},        // fine: nothing to send
 	} {
-		if isOutputError(msg) != want {
-			t.Errorf("%q: got %v", msg, !want)
+		if got := driveDownDue(c.down, c.prev, t0, t0.Add(c.since)); got != c.want {
+			t.Errorf("down=%q prev=%q after %v: got %v", c.down, c.prev, c.since, got)
 		}
+	}
+}
+
+func TestWithTimeoutStartsNoSecondCallWhileOneHangs(t *testing.T) {
+	release := make(chan struct{})
+	var calls atomic.Int32
+	hang := func() bool { calls.Add(1); <-release; return true }
+	if withTimeout("test-hang", 20*time.Millisecond, hang) {
+		t.Fatal("a hanging call must give false")
+	}
+	if withTimeout("test-hang", 20*time.Millisecond, hang) || calls.Load() != 1 {
+		t.Fatalf("a second call was started while the first hangs (calls %d)", calls.Load())
+	}
+	defer func(d time.Duration) { retryHung = d }(retryHung)
+	retryHung = 0 // much later: one new try, although the old call still hangs (the drive may be mounted again)
+	if !withTimeout("test-hang", time.Second, func() bool { return true }) {
+		t.Fatal("a drive that is back must be found while the old call still hangs")
+	}
+	retryHung = 10 * time.Minute
+	close(release)
+	time.Sleep(50 * time.Millisecond)
+	if !withTimeout("test-hang", time.Second, func() bool { return true }) {
+		t.Fatal("after the hanging call returned, a new one must run")
 	}
 }

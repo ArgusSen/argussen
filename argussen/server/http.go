@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -15,12 +17,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
+	"unicode"
 )
 
 // API for the app. Everything under /api requires "Authorization: Bearer <token>" except /api/login.
@@ -33,8 +38,8 @@ type Server struct {
 	ctx    context.Context
 	ha     *haBridge
 
-	storagePaused atomic.Bool // network drive with the storage is not mounted (and there is no local fallback)
-	storageLow    atomic.Bool // the disk guard could not free enough space (diskguard.go)
+	storagePaused atomic.Bool  // network drive with the storage is not mounted (and there is no local fallback)
+	storageLow    atomic.Bool  // the disk guard could not free enough space (diskguard.go)
 	driveDown     atomic.Value // string: name of the Home Assistant storage (/media/<name>) that fails its check, "" = fine
 
 	mu      sync.RWMutex
@@ -62,6 +67,9 @@ func (s *Server) camIDs() []string {
 func (s *Server) startCam(c *Camera) {
 	if !c.Enabled || s.storagePaused.Load() {
 		return
+	}
+	if c.Audio && !s.soundUsed(c.ID) {
+		s.ev.settings.SetKV("sound_used:"+c.ID, "1") // never cleared: recordings with sound stay after it is switched off
 	}
 	r := newCamRunner(c, s.cfg, s.ev)
 	ctx, cancel := context.WithCancel(s.ctx)
@@ -101,6 +109,15 @@ func (s *Server) stopCam(id string) {
 	}
 }
 
+// stopCams stops all cameras at the same time: on a drive that hangs each takes some seconds.
+func (s *Server) stopCams() {
+	var wg sync.WaitGroup
+	for _, id := range s.camIDs() {
+		wg.Go(func() { s.stopCam(id) })
+	}
+	wg.Wait()
+}
+
 type ctxKey struct{}
 
 func userOf(r *http.Request) *User { u, _ := r.Context().Value(ctxKey{}).(*User); return u }
@@ -113,6 +130,7 @@ func (s *Server) routes() http.Handler {
 	priv := http.NewServeMux()
 	priv.HandleFunc("POST /api/logout", s.logout)
 	priv.HandleFunc("GET /api/me", s.me)
+	priv.HandleFunc("GET /api/latest", s.latest)
 	priv.HandleFunc("POST /api/password", s.password)
 	priv.HandleFunc("GET /api/cams", s.camList)
 	priv.HandleFunc("PUT /api/me/order", s.putMyOrder)
@@ -127,6 +145,7 @@ func (s *Server) routes() http.Handler {
 	priv.HandleFunc("GET /api/cams/{cam}/ptz", s.getPTZ)
 	priv.HandleFunc("POST /api/cams/{cam}/ptz", s.postPTZ)
 	priv.HandleFunc("GET /api/live/{cam}/{stream}/stream.mp4", s.liveMSE)
+	priv.HandleFunc("GET /api/livewall", s.liveWall)
 	priv.HandleFunc("GET /api/live/{cam}/{stream}/{file}", s.live)
 	priv.HandleFunc("GET /api/play/{cam}/{stream}", s.playlist)
 	priv.HandleFunc("GET /api/rec/{cam}/{stream}/{day}/{file}", s.recFile)
@@ -142,7 +161,7 @@ func (s *Server) routes() http.Handler {
 	s.privateRoutes(mux, priv) // only in the private build (private.go)
 	mux.Handle("/api/", s.requireUser(priv))
 	// The web version (the same screens as the phone) – only directly from the local network/VPN, never through a tunnel.
-	web := http.FileServer(http.Dir(s.cfg.WebDir))
+	web := webFiles(http.Dir(s.cfg.WebDir))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if (!lanRequest(r) && !s.isIngress(r) && !s.cfg.WebEverywhere) || s.cfg.WebDir == "" {
 			w.WriteHeader(http.StatusNotFound)
@@ -185,24 +204,28 @@ func cors(h http.Handler) http.Handler {
 				return
 			}
 		}
+		if r.ContentLength != 0 { // read it here, so a slow sender cannot hold a connection for ever
+			rc := http.NewResponseController(w)
+			rc.SetReadDeadline(time.Now().Add(30 * time.Second))
+			b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+			rc.SetReadDeadline(time.Time{})
+			if err != nil {
+				w.Header().Set("Connection", "close")
+				jsonErr(w, http.StatusBadRequest, "invalid request")
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(b))
+		}
 		h.ServeHTTP(w, r)
 	})
 }
 
 func (s *Server) requireUser(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, denied := s.ingressAccess(r) // as a Home Assistant app: the user is logged in to HA
+		u, denied := s.userFor(r)
 		if denied {
 			jsonErr(w, http.StatusForbidden, "ArgusSen is only for administrators – an administrator can give access under Settings → Users")
 			return
-		}
-		if u == nil {
-			u = s.auth.User(bearer(r), clientIP(r), s.origin(r))
-		}
-		// Home Assistant's video component cannot send headers: video addresses (only GET of live, play and rec)
-		// may carry the token as ?token=…
-		if u == nil && r.Method == http.MethodGet && videoPath(r.URL.Path) {
-			u = s.auth.User(r.URL.Query().Get("token"), clientIP(r), s.origin(r))
 		}
 		if u == nil {
 			w.Header().Set("Content-Type", "application/json")
@@ -211,8 +234,31 @@ func (s *Server) requireUser(h http.Handler) http.Handler {
 			return
 		}
 		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, u)))
+		if r.Method != http.MethodGet && (strings.HasPrefix(r.URL.Path, "/api/admin/") || r.URL.Path == "/api/password") {
+			select { // cameras, users and passwords: into the database's copy soon (dbcopy.go)
+			case copySoon <- struct{}{}:
+			default:
+			}
+		}
 	})
 }
+
+// userFor: who sent the request (nil = nobody we know). Long answers (the live view, /api/stream) ask again every
+// accessCheck, so they end when the user is logged out or loses the camera.
+func (s *Server) userFor(r *http.Request) (u *User, denied bool) {
+	if u, denied = s.ingressAccess(r); u != nil || denied { // as a Home Assistant app: the user is logged in to HA
+		return u, denied
+	}
+	u = s.auth.User(bearer(r), clientIP(r), s.origin(r))
+	// Home Assistant's video component cannot send headers: video addresses (only GET of live, play and rec)
+	// may carry the token as ?token=…
+	if u == nil && r.Method == http.MethodGet && videoPath(r.URL.Path) {
+		u = s.auth.User(r.URL.Query().Get("token"), clientIP(r), s.origin(r))
+	}
+	return u, false
+}
+
+const accessCheck = 20 * time.Second
 
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -247,6 +293,25 @@ func (s *Server) allowed(u *User) []string {
 	return out
 }
 
+// oneLine takes out line breaks and the like: a name must not be able to write a log line of its own.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// short: at most 64 characters of a text from somebody who has not logged in.
+func short(s string) string {
+	s = oneLine(s)
+	if r := []rune(s); len(r) > 64 {
+		return string(r[:64])
+	}
+	return s
+}
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var req struct{ User, Password, Device string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
@@ -254,14 +319,17 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := clientIP(r)
-	tok, u, err := s.auth.Login(ip, strings.TrimSpace(req.User), req.Password, req.Device)
+	req.User, req.Device = short(strings.TrimSpace(req.User)), short(req.Device) // they are logged and stored
+	tok, u, err := s.auth.Login(ip, req.User, req.Password, req.Device)
 	if err != nil {
-		if googleTest(ip) { // Google's automatic test of the app – not an attempt to break in (google.go)
+		if err == errLocked && !s.auth.firstLocked(ip) {
+			// logged already
+		} else if googleTest(ip) { // Google's automatic test of the app – not an attempt to break in (google.go)
 			log.Printf("Login refused for %q from %s (Google – an automatic test of the app, not an attempt to break in): %v", req.User, ip, err)
-			s.auth.Record(Access{Type: "google", UserName: strings.TrimSpace(req.User), IP: ip, Origin: s.origin(r), Device: "Google test"})
+			s.auth.Record(Access{Type: "google", UserName: req.User, IP: ip, Origin: s.origin(r), Device: "Google test"})
 		} else {
 			log.Printf("Login refused for %q from %s: %v", req.User, ip, err)
-			s.auth.Record(Access{Type: "refused", UserName: strings.TrimSpace(req.User), IP: ip, Origin: s.origin(r), Device: req.Device})
+			s.auth.Record(Access{Type: "refused", UserName: req.User, IP: ip, Origin: s.origin(r), Device: req.Device})
 		}
 		jsonErr(w, 401, err.Error())
 		return
@@ -279,7 +347,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"user": userOf(r), "version": version, "instance": s.instanceID(), "standalone": s.cfg.Standalone,
-		"own_order": len(s.userOrder(userOf(r).ID)) > 0, "package": s.cfg.AIPackage != ""})
+		"own_order": len(s.userOrder(userOf(r).ID)) > 0})
 }
 
 // instanceID: a random id that stays the same for this ArgusSen (the Home Assistant integration recognises it by it).
@@ -306,10 +374,11 @@ type camInfo struct {
 	Rotate     int       `json:"rotate"`
 	Pre        int       `json:"pre_seconds"`
 	Post       int       `json:"post_seconds"`
-	EventsOff  bool      `json:"events_off"` // home mode: no events right now
-	Optional   bool      `json:"optional"`   // may be switched off
-	Zones      []Zone    `json:"zones"`      // the camera's zones and areas to ignore (for the live view and Home Assistant)
+	EventsOff  bool      `json:"events_off"`         // home mode: no events right now
+	Optional   bool      `json:"optional"`           // may be switched off
+	Zones      []Zone    `json:"zones"`              // the camera's zones and areas to ignore (for the live view and Home Assistant)
 	Doorbell   bool      `json:"doorbell,omitempty"` // a doorbell: ArgusSen sees when the button is pressed (doorbell.go)
+	Audio      bool      `json:"audio,omitempty"`    // sound is switched on: the player gets a speaker button
 	Ringing    bool      `json:"ringing,omitempty"`
 }
 
@@ -324,7 +393,7 @@ func (s *Server) camList(w http.ResponseWriter, r *http.Request) {
 		st := rn.State()
 		cs := s.ev.settings.Get(id)
 		out = append(out, camInfo{ID: id, Name: st.Name, Online: st.SubOK, Width: st.Width, Height: st.Height,
-			Motion: st.Motion, LastMotion: st.LastMotion, Boxes: s.ev.LiveBoxes(id), Rotate: cs.Rotate, Pre: cs.PreSeconds, Post: cs.PostSeconds, EventsOff: admin && s.ev.settings.EventsOff(id), Optional: rn.cam.Optional, Zones: zonesOrEmpty(cs.Zones),
+			Motion: st.Motion, LastMotion: st.LastMotion, Boxes: s.ev.LiveBoxes(id), Rotate: cs.Rotate, Pre: cs.PreSeconds, Post: cs.PostSeconds, EventsOff: admin && s.ev.settings.EventsOff(id), Optional: rn.cam.Optional, Audio: rn.cam.Audio, Zones: zonesOrEmpty(cs.Zones),
 			Doorbell: isDoorbell(s.ev.settings, rn.cam), Ringing: st.Ringing})
 	}
 	writeJSON(w, out)
@@ -488,30 +557,18 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	p := filepath.Join(liveDir(c.cam.ID, st), f)
-	if strings.HasSuffix(f, ".m3u8") {
+	b := liveFor(c.cam.ID, st).hlsFile(f, tokenSuffix(r)) // the segments need the token as well
+	if b == nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "video/mp2t")
+	w.Header().Set("Cache-Control", "private, max-age=60")
+	if f == "index.m3u8" {
 		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		w.Header().Set("Cache-Control", "no-store")
-		if suf := tokenSuffix(r); suf != "" { // the segments need the token as well
-			b, err := os.ReadFile(p)
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-			lines := strings.Split(string(b), "\n")
-			for i, l := range lines {
-				if l != "" && !strings.HasPrefix(l, "#") {
-					lines[i] = l + suf
-				}
-			}
-			w.Write([]byte(strings.Join(lines, "\n")))
-			return
-		}
-	} else {
-		w.Header().Set("Content-Type", "video/mp2t")
-		w.Header().Set("Cache-Control", "private, max-age=60")
 	}
-	http.ServeFile(w, r, p)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b)) // answers Range as well (Safari)
 }
 
 func (s *Server) recFile(w http.ResponseWriter, r *http.Request) {
@@ -648,6 +705,10 @@ func (s *Server) playlist(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 404, "no recording in that period")
 		return
 	}
+	all := segs // the lengths come from the next minute's start – also for the last one when the list is cut
+	if c.cam.Audio || s.soundUsed(c.cam.ID) {
+		segs = sameTracks(segs)
+	}
 	var b strings.Builder
 	b.WriteString("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:90\n#EXT-X-PLAYLIST-TYPE:VOD\n")
 	for i, sg := range segs {
@@ -657,7 +718,10 @@ func (s *Server) playlist(w http.ResponseWriter, r *http.Request) {
 			b.WriteString("#EXT-X-DISCONTINUITY\n")
 		}
 		fmt.Fprintf(&b, "#EXT-X-PROGRAM-DATE-TIME:%s\n#EXTINF:%.3f,\n%s/api/rec/%s%s\n",
-			sg.t.UTC().Format("2006-01-02T15:04:05.000Z"), segDur(segs, i), s.ingressPrefix(r), sg.path, tokenSuffix(r))
+			sg.t.UTC().Format("2006-01-02T15:04:05.000Z"), segDur(all, i), s.ingressPrefix(r), sg.path, tokenSuffix(r))
+	}
+	if len(segs) < len(all) { // a comment for the players: the app plays on from here
+		fmt.Fprintf(&b, "#ARGUS-NEXT:%d\n", all[len(segs)].t.UnixMilli())
 	}
 	b.WriteString("#EXT-X-ENDLIST\n")
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
@@ -763,30 +827,20 @@ func (s *Server) password(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, 400, "invalid request")
 		return
 	}
-	// the same lock-out as login against guessing
-	ip := clientIP(r)
-	s.auth.mu.Lock()
-	locked := 0
-	for _, t := range s.auth.fails[ip] {
-		if time.Since(t) < 15*time.Minute {
-			locked++
-		}
-	}
-	s.auth.mu.Unlock()
-	if locked >= 5 {
-		jsonErr(w, 429, errLocked.Error())
+	right, err := s.auth.attempt(clientIP(r), "") // the same lock-out as login against guessing
+	if err != nil {
+		jsonErr(w, 429, err.Error())
 		return
 	}
 	if err := s.auth.ChangePassword(u, bearer(r), req.Old, req.New); err != nil {
-		if errors.Is(err, errWrongCurrent) {
-			s.auth.mu.Lock()
-			s.auth.fails[ip] = append(s.auth.fails[ip], time.Now())
-			s.auth.mu.Unlock()
+		if !errors.Is(err, errWrongCurrent) {
+			right()
 		}
 		log.Printf("password change refused for %s: %v", u.Name, err)
 		jsonErr(w, 400, err.Error())
 		return
 	}
+	right()
 	log.Printf("%s changed password in the app (other devices logged out)", u.Name)
 	writeJSON(w, map[string]bool{"ok": true})
 }
@@ -960,12 +1014,38 @@ func (s *Server) clip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer os.RemoveAll(dir)
+	if os.Geteuid() == 0 {
+		os.Chown(dir, 65534, 65534)
+	}
+	// ffmpeg reads what cameras sent, so it runs without rights: it gets the recordings as open files and may not open any itself
 	var list strings.Builder
-	for _, sg := range segs {
-		fmt.Fprintf(&list, "file '%s'\n", store.Find(filepath.Join("rec", sg.path)))
+	var files []*os.File
+	defer func() {
+		for _, f := range files {
+			f.Close()
+		}
+	}()
+	segs = slices.DeleteFunc(segs, func(sg seg) bool {
+		f, err := os.Open(store.Find(filepath.Join("rec", sg.path)))
+		if err != nil {
+			return true
+		}
+		// a power cut can leave a minute empty or full of zeros: without it there is still a clip of the rest
+		var b [1]byte
+		if _, err := f.ReadAt(b[:], 0); err != nil || b[0] != 0x47 {
+			f.Close()
+			return true
+		}
+		files = append(files, f)
+		fmt.Fprintf(&list, "file 'fd:'\noption fd %d\n", 2+len(files))
+		return false
+	})
+	if len(segs) == 0 {
+		jsonErr(w, 404, "the recording is no longer stored")
+		return
 	}
 	lf := filepath.Join(dir, "list.txt")
-	os.WriteFile(lf, []byte(list.String()), 0o600)
+	os.WriteFile(lf, []byte(list.String()), 0o644)
 	out := filepath.Join(dir, "clip.mp4")
 	off := from.Sub(segs[0].t).Seconds()
 	if off < 0 {
@@ -973,11 +1053,29 @@ func (s *Server) clip(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "concat", "-safe", "0", "-i", lf,
-		"-ss", fmt.Sprintf("%.2f", off), "-t", fmt.Sprintf("%.2f", to.Sub(from).Seconds()),
-		"-map", "0:v:0", "-c", "copy", "-movflags", "+faststart", "-y", out)
-	if b, err := cmd.CombinedOutput(); err != nil {
-		log.Printf("clip of event %d failed: %v %s", e.ID, err, strings.TrimSpace(string(b)))
+	var said bytes.Buffer
+	_, err = outputWithoutRights(func() *exec.Cmd {
+		cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,fd", "-f", "concat", "-safe", "0", "-i", lf,
+			"-ss", fmt.Sprintf("%.2f", off), "-t", fmt.Sprintf("%.2f", to.Sub(from).Seconds()),
+			"-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart", "-y", out) // sound, if it was recorded
+		cmd.ExtraFiles, cmd.Stderr = files, &said
+		return cmd
+	})
+	var clip *os.File
+	var made os.FileInfo
+	if err == nil { // not a link to somewhere else: ffmpeg could write in the folder
+		if clip, err = os.OpenFile(out, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0); err == nil {
+			defer clip.Close()
+			if made, err = clip.Stat(); err == nil {
+				st := made.Sys().(*syscall.Stat_t)
+				if !made.Mode().IsRegular() || st.Nlink != 1 || st.Uid != 65534 && int(st.Uid) != os.Geteuid() {
+					err = errors.New("not a clip")
+				}
+			}
+		}
+	}
+	if err != nil {
+		log.Printf("clip of event %d failed: %v %s", e.ID, err, strings.TrimSpace(said.String()))
 		jsonErr(w, 500, "the clip could not be made")
 		return
 	}
@@ -990,7 +1088,7 @@ func (s *Server) clip(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+fileName+`"`)
 	w.Header().Set("Cache-Control", "no-store")
-	http.ServeFile(w, r, out)
+	http.ServeContent(w, r, "", made.ModTime(), clip)
 }
 
 // localTZ: the time zone for times shown to people (log, clip names). "timezone" in the configuration,

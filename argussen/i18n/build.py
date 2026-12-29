@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Builds app/web/i18n.js from en.txt (the English source texts = keys) and <language>.txt (translations, same numbers).
+"""Builds app/web/i18n-<language>.js from en.txt (the English source texts = keys) and <language>.txt (translations, same numbers).
 Run: python3 app/i18n/build.py   – stops if a translation is missing or the {placeholders} do not match.
-New language: copy a .txt file, translate the texts after |, and add the language to LANG_NAMES/LOC in app.js."""
+New language: copy a .txt file, translate the texts after |, and add the language to LANG_NAMES (start.js) and LOC (app.js)."""
 import os, re, json, sys
 D = os.path.dirname(os.path.abspath(__file__))
 def read(f):
@@ -24,7 +24,8 @@ for f in sorted(os.listdir(D)):
     TRANS[lang] = {en[k]: v for k, v in t.items() if k in en and k not in SKIP}
 if errors:
     print('\n'.join(errors)); sys.exit(1)
-with open(os.path.join(D, '..', 'web', 'i18n.js'), 'w', encoding='utf-8') as f:
-    f.write('// Made by app/i18n/build.py from app/i18n/*.txt – edit there, not here.\n')
-    f.write('window.TRANSLATIONS = ' + json.dumps(TRANS, ensure_ascii=False, indent=0, sort_keys=True) + ';\n')
-print('i18n.js:', ', '.join(f'{k} ({len(v)})' for k, v in TRANS.items()))
+for lang, t in TRANS.items(): # one file per language: a device only loads its own
+    with open(os.path.join(D, '..', 'web', f'i18n-{lang}.js'), 'w', encoding='utf-8') as f:
+        f.write('// Made by app/i18n/build.py from app/i18n/*.txt – edit there, not here.\n')
+        f.write('window.TRANSLATIONS = ' + json.dumps(t, ensure_ascii=False, indent=0, sort_keys=True) + ';\n')
+print('i18n-*.js:', ', '.join(f'{k} ({len(v)})' for k, v in TRANS.items()))

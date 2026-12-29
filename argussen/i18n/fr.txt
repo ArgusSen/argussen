@@ -69,7 +69,7 @@
 68|Lire
 69|L'enregistrement n'est plus conservé
 70|L'événement et l'enregistrement autour ne seront pas supprimés.
-71|Protection retirée – supprimé après 30 jours comme d'habitude.
+71|Protection retirée – supprimé à son expiration, comme d'habitude.
 72|Télécharger la vidéo
 73|Téléchargement … le fichier arrive dans Téléchargements (voir la notification).
 74|Impossible de lancer le téléchargement.
@@ -80,7 +80,7 @@
 79|État
 80|en marche depuis
 81|Le stockage (lecteur réseau ou clé USB) n'est pas disponible – l'enregistrement est en pause.
-82|Le NAS ne répond pas – enregistrement sur le disque local ({gb} Go libres). Les enregistrements seront déplacés vers le NAS à son retour.
+82|Le stockage ne répond pas – enregistrement sur le disque local ({gb} Go libres). Les enregistrements seront déplacés à son retour.
 83|Stockage
 84|À la maison
 85|Absent
@@ -106,11 +106,9 @@
 105|Réglages
 106|Utilisateurs
 107|Créer des utilisateurs, accès aux caméras, mots de passe
-108|Ajouter et modifier des caméras, mouvement et IA
 109|Où les enregistrements sont stockés
 110|Général
-111|Affichage, mon compte, version de l'app
-112|Tout ce que ArgusSen a fait
+111|Affichage, mon compte, à propos d'ArgusSen
 113|Enregistrer et redémarrer ArgusSen
 114|Lecteur réseau {n}
 115|utilisé
@@ -131,7 +129,7 @@
 130|Afficher les cadres en direct
 131|Dessine les détections de l'IA sur la vidéo en direct
 132|Les deux nouveaux mots de passe ne correspondent pas
-133|Mot de passe modifié. Les autres téléphones ont été déconnectés.
+133|Mot de passe modifié. Les autres appareils ont été déconnectés.
 134|Mot de passe actuel
 135|Nouveau mot de passe (au moins 8 caractères)
 136|Répéter le nouveau mot de passe
@@ -140,7 +138,7 @@
 139|Vous êtes connecté via Home Assistant.
 140|Changer le mot de passe
 141|Se déconnecter
-142|App
+142|À propos
 143|Version
 144|Rechercher une mise à jour
 145|Ajouter un utilisateur
@@ -148,12 +146,11 @@
 147|Toutes les caméras
 148|Aucune caméra
 149|Aussi les caméras ajoutées plus tard
-150|Nouvel utilisateur
 151|Inchangé
 152|Nom d'utilisateur
 153|Mot de passe (au moins 8 caractères)
 154|Nouveau mot de passe (vide = inchangé)
-155|Les téléphones de l'utilisateur sont déconnectés quand le mot de passe change
+155|Les appareils de l'utilisateur sont déconnectés quand le mot de passe change
 156|C'est vous – vos propres droits d'admin ne peuvent pas être retirés.
 157|Admin
 158|Peut modifier les caméras, les utilisateurs et les réglages
@@ -172,18 +169,14 @@
 171|Enregistré.
 172|Caméra
 173|La caméra n'existe pas
-174|1 · Connexion
-175|2 · Qui peut voir et fonctionnement
 176|Active
 177|peut être éteinte
 178|seulement ceux qui voient tout
-179|3 · Home Assistant
-180|4 · Mouvement et IA
 181|Sensibilité {n}
 182|aucun événement
 183|La caméra ne fonctionne pas
 184|Supprimer la caméra {name} ?
-185|Les enregistrements restent jusqu'à leur expiration (14/30 jours).
+185|Les enregistrements restent jusqu'à leur expiration (voir Stockage).
 186|Supprimer la caméra
 187|Nouvelle caméra
 188|Connexion
@@ -320,8 +313,8 @@
 319|Conserver les enregistrements
 320|Les nouveaux utilisateurs Home Assistant voient toutes les caméras
 321|ONVIF doit être activé dans la caméra, souvent sous Réseau ou Intégration.
-322|Nécessaire uniquement pour se connecter depuis l'app téléphone ArgusSen – dans Home Assistant, l'utilisateur est déjà connecté.
-323|Seules les caméras filaires peuvent enregistrer 24/7 – les caméras sur batterie ne sont pas prises en charge.
+322|Nécessaire uniquement pour se connecter hors de Home Assistant (p. ex. l'intégration sur un autre Home Assistant) – dans Home Assistant, l'utilisateur est déjà connecté.
+323|Les caméras sur batterie ne peuvent pas enregistrer 24/7 et ne sont pas prises en charge. Les caméras alimentées sur secteur fonctionnent, aussi en wifi.
 324|Sinon, ils ne voient aucune caméra tant que vous n'en choisissez pas ici. Les administrateurs Home Assistant voient toujours tout.
 325|RTSP doit être activé dans la caméra (souvent le port 554).
 326|Recherché : {nets}. Si vos caméras sont sur un autre réseau (par exemple un réseau/VLAN dédié aux caméras), indiquez-le ici – Home Assistant doit pouvoir l'atteindre :
@@ -346,7 +339,7 @@
 345|Bienvenue dans ArgusSen. Créez le premier administrateur – il peut ajouter des caméras et des utilisateurs et modifier tous les réglages.
 346|Répétez le mot de passe
 347|Le dossier des enregistrements
-348|Les enregistrements sont stockés dans le dossier relié à /recordings (docker-compose.yml) – par exemple un partage NAS monté sur la machine.
+348|Les enregistrements sont stockés dans ce dossier. Il se change en dehors d'ArgusSen : dans docker-compose.yml (/recordings) ou dans /etc/argussen.env – par exemple pour un partage NAS monté sur la machine.
 349|Aucune limite
 350|ArgusSen utilise {used} sur {max}.
 351|ArgusSen utilise {used}.
@@ -354,16 +347,11 @@
 353|Limite en Go
 354|Vide = aucune limite. Si les enregistrements prennent plus, les plus anciens sont supprimés en premier – jamais ceux autour des événements protégés.
 355|ArgusSen utilise
-356|Changer l'ordre
-357|Déplacez les caméras vers le haut ou le bas, puis appuyez sur Enregistrer.
-358|Monter
-359|Descendre
 360|Terminé
 361|Faites glisser les caméras à leur place
 362|Modifier
 363|Zone
 364|Zones
-365|5 · Zones
 366|Aucune zone
 367|{z} zones, {i} zones ignorées
 368|Ajoutez ci-dessous une zone ou une zone à ignorer. Les zones donnent leur nom aux événements (p. ex. « Personne · Allée ») ; les zones ignorées sont exclues du mouvement et de l'IA.
@@ -449,11 +437,6 @@ s65|un nom de zone peut faire au plus 30 caractères
 401|Souris : faites défiler sur la vidéo pour zoomer · sur la barre pour sauter d'1 minute
 402|Souris : faites défiler sur la vidéo pour zoomer · sur la barre pour sauter de 10 secondes
 403|Touchez pour ouvrir · maintenez pour déplacer
-404|Ordre des caméras
-405|Vous utilisez votre propre ordre des caméras.
-406|Utiliser l'ordre par défaut
-407|Maintenez une caméra dans l'aperçu et faites-la glisser pour ranger les caméras dans votre propre ordre (seulement pour vous).
-408|Ceci est l'ordre par défaut – pour tous ceux qui n'ont pas déplacé les caméras dans leur propre aperçu.
 409|Cliquez pour ouvrir · maintenez pour déplacer
 410|En couleur = enregistré · orange = événement · cliquez sur la barre pour avancer
 411|Orange = l'événement · {f} s avant et {e} s après sont inclus · cliquez pour avancer
@@ -480,8 +463,6 @@ s67|donnez un nom à la position (30 caractères au plus)
 s68|la caméra ne peut pas être orientée
 s69|commande PTZ inconnue
 430|Colis
-431|Modèle d'IA pour la nuit
-432|Un modèle plus grand pour les images infrarouges : trouve plus de personnes dans l'obscurité, mais utilise beaucoup plus de CPU pendant les mouvements. Désactivé = le modèle de jour est utilisé jour et nuit.
 433|Mesure de l'espace utilisé par ArgusSen …
 434|Coloré = enregistré · orange = événement · cliquez ou faites glisser sur la ligne pour naviguer
 435|Coloré = enregistré · orange = événement · touchez ou faites glisser sur la ligne pour naviguer
@@ -490,9 +471,88 @@ s69|commande PTZ inconnue
 438|1 événement
 439|{n} événements
 440|Sonnette
-s70|ArgusSen est réservé aux administrateurs – un administrateur peut donner l'accès sous Paramètres → Utilisateurs
-441|Tous les utilisateurs de Home Assistant voient ArgusSen dans la barre latérale. N'activez ceci que s'ils peuvent l'utiliser – ils voient alors les caméras choisies pour eux ici (aucune au début, sauf si "Les nouveaux utilisateurs de Home Assistant voient toutes les caméras" est activé).
+s70|ArgusSen est réservé aux administrateurs – un administrateur peut donner l'accès sous Réglages → Utilisateurs
+441|Tous les utilisateurs de Home Assistant voient ArgusSen dans la barre latérale. N'activez ceci que s'ils peuvent l'utiliser – ils voient alors les caméras choisies pour eux ici (aucune au début, sauf si "Les nouveaux utilisateurs Home Assistant voient toutes les caméras" est activé).
 442|Les utilisateurs de Home Assistant qui ne sont pas administrateurs peuvent utiliser ArgusSen
 443|Désactivé : ils ne voient que "ArgusSen est réservé aux administrateurs" dans la barre latérale.
 444|Donner accès à ArgusSen aux utilisateurs de Home Assistant qui ne sont pas administrateurs ?
 445|Disque local {n}
+446|Thème
+447|Classique
+456|Son
+457|Le microphone de la caméra dans les enregistrements et le direct. Désactivé par défaut – le microphone doit aussi être activé dans la caméra.
+458|L'enregistrement du son est encadré par la loi dans de nombreux pays : enregistrer en secret des conversations entre d'autres personnes est un délit, par exemple au Danemark, et certains pays exigent le consentement de toutes les personnes enregistrées. Prévenez toutes les personnes qui peuvent être entendues (par exemple avec un panneau) et vérifiez les règles là où vous habitez.
+459|Le son occupe environ 0,7 Go de plus par jour pour chaque flux conservé (SD et HD).
+460|Activer le son pour cette caméra ?
+461|Activer le son
+462|Couper le son
+463|son
+464|avec son
+465|son activé, mais la caméra n'en envoie pas
+466|Plus de détails
+467|Trouve des personnes plus éloignées – environ trois fois plus de CPU tant que quelque chose bouge
+468|Administrateur
+469|Vérifiez où les enregistrements sont stockés et combien de temps ils sont conservés – le réglage par défaut convient pour commencer.
+470|Suivant : trouver vos caméras
+471|Choisissez une caméra, saisissez son nom d’utilisateur et son mot de passe, puis testez la connexion. Si cela fonctionne, créez-la – vous la verrez en direct. Revenez en arrière pour ajouter la suivante.
+472|Recherché : {nets}. Si vos caméras sont sur un autre réseau (par exemple un réseau/VLAN dédié aux caméras), indiquez-le ici – ArgusSen doit pouvoir l'atteindre :
+473|Classique – arrondi
+474|{p} % utilisés
+475|Activé
+476|Désactivé
+477|Tout
+478|Fonctionne sans erreur
+479|Les événements, réglages et connexions ne peuvent pas être enregistrés – le disque de la base de données d'ArgusSen est probablement plein.
+480|Base de données
+481|L'IA utilise la puce graphique : {name}
+482|L'IA devait utiliser la puce graphique, mais fonctionne sur le processeur : {why}
+483|IA sur la puce graphique
+484|Une puce graphique Intel (5e génération ou plus récente) fait le travail de l'IA, et le processeur en est presque libéré. La première fois, 170 à 230 Mo sont téléchargés ; cela prend jusqu'à 600 Mo sur le disque.
+485|La puce graphique est en cours de préparation – cela peut prendre quelques minutes. D'ici là, l'IA fonctionne sur le processeur.
+486|Aucune puce graphique Intel utilisable par ArgusSen n'a été trouvée. Dans Docker, un conteneur ou une machine virtuelle, il faut d'abord lui donner accès à la puce – voir le guide.
+487|Pas d'IA – les événements viennent du mouvement
+488|IA intégrée
+489|Mon propre serveur d'IA
+490|Adresse du serveur d'IA
+491|Blue Onyx, CodeProject.AI ou un autre serveur avec la même API, par ex. http://192.168.1.10:32168
+492|Trouve les personnes, voitures, camionnettes et vélos. La première fois, le modèle est téléchargé (27 Mo).
+493|L'IA démarre …
+494|L'IA fonctionne
+497|Affichage
+498|Images des caméras
+499|Accès pour ses utilisateurs
+500|Emplacement
+501|Codec
+502|Résolution
+503|Images par seconde (mesuré)
+504|Débit reçu
+505|En ligne depuis
+506|Enregistré aujourd'hui
+507|Récupéré via
+508|Pleine résolution (HD)
+509|Basse résolution (SD)
+510|la caméra n'en envoie pas
+511|mesure en cours …
+513|La page Live en vidéo
+514|Désactivé = une image fixe toutes les 1,5 à 3 secondes, qui utilise moins de données
+515|Toutes de la même taille
+516|1 grande
+517|2 grandes
+518|4 grandes
+519|Maintenir pour déplacer
+520|Un enregistreur vidéo gratuit et open source pour vos propres caméras.
+521|L'application sur ce téléphone
+522|Licence
+524|Nouveautés
+525|Documentation
+526|Signaler un problème
+527|Code source
+528|Licences des logiciels inclus
+529|Un projet indépendant, sans lien avec Reolink ou Home Assistant.
+s71|le premier administrateur ne peut être créé que depuis la page d'ArgusSen, ouverte avec l'adresse IP ou le nom local du serveur
+s72|aucune image depuis 20 s
+s73|enregistrement impossible : le disque ne répond pas
+s74|la caméra a une nouvelle adresse – saisissez à nouveau son mot de passe
+s75|erreur inattendue
+s76|l'adresse doit être du type http://192.168.1.10:32168
+s77|pas de réponse de GitHub

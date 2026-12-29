@@ -115,3 +115,21 @@ v17|het huidige wachtwoord is onjuist
 97|De opslag (%s) is terug – weer daarop opnemen en de lokale opnamen verplaatsen
 98|FOUT: opslag %s is niet beschikbaar (de schijf reageert niet) – opname gepauzeerd
 99|Lokale opslag: %d bestanden (%.1f GB) terug naar de opslag verplaatst%s
+100|, %.0f GB vrij op de opslag
+101|%s/%s: geluid staat aan, maar de camera stuurt geen geluid – controleer of de microfoon aan staat
+102|%s/%s: het geluid van de camera is %s – omgezet naar AAC (kost wat CPU; kies AAC in de camera om dat te vermijden)
+103|Camera %s: geluid ingeschakeld door %s
+104|Camera %s: geluid uitgeschakeld door %s
+105|%s/%s: met geluid is niets opgenomen – nieuwe poging zonder geluid
+106|%s: de AI krijgt het kleine beeld, dat in volledige resolutie kon niet worden uitgepakt: %v
+107|%s/%s: %d decodeerfouten in 3 s – opnieuw verbinden
+108|FOUT: de database was beschadigd – de kopie van %s wordt gebruikt, wat later is opgeslagen ontbreekt
+109|FOUT: de database is beschadigd – ArgusSen start opnieuw en gebruikt de kopie
+110|FOUT: de kopie van de database kon niet worden gemaakt: %v
+111|%s: FOUT: onverwachte fout: %v
+112|FOUT: ArgusSen is vanzelf gestopt (code %s) en opnieuw gestart
+113|Opslag: %d lege opnamen verwijderd
+114|AI: %s, grafische chip %s, gekozen door %s
+v18|geen beeld gedurende 20 s
+v19|kan niet opnemen: de schijf antwoordt niet
+v20|onverwachte fout

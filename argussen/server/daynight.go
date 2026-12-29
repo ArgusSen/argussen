@@ -59,13 +59,13 @@ type dnCam struct {
 	imaging string // imaging service address
 	source  string // video source token
 
-	mu       sync.Mutex
+	mu         sync.Mutex
 	pubMode    string
 	pubModes   []string
 	pubIR      string
 	pubIRModes []string
-	checked  time.Time // last time the camera was asked
-	ok       bool      // the last attempt worked
+	checked    time.Time // last time the camera was asked
+	ok         bool      // the last attempt worked
 }
 
 // publish copies the result of a talk with the camera to what the rest of ArgusSen reads. d.io is held.
@@ -262,7 +262,6 @@ func (s *Server) dnPublish(id string, gainedOrLost bool) {
 }
 
 var dnHTTP = &http.Client{
-	Timeout: 8 * time.Second,
 	Transport: &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, CipherSuites: cameraCiphers()}, // self-signed certificates
 		Proxy:           nil,
@@ -363,6 +362,12 @@ func reolinkPost(ctx context.Context, base, cmd, token string, param any) (*reol
 		action = 1 // also return the range (the values the camera accepts)
 	}
 	body, _ := json.Marshal([]map[string]any{{"cmd": cmd, "action": action, "param": param}})
+	limit := 8 * time.Second
+	if strings.HasPrefix(cmd, "Set") {
+		limit = 15 * time.Second // some cameras answer after 8 s (reolinkChange)
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "POST", base+"/api.cgi?"+q.Encode(), bytes.NewReader(body))
 	if err != nil {
 		return nil, errors.New("invalid camera address")
@@ -552,42 +557,43 @@ func (d *dnCam) setIR(ctx context.Context, c *Camera, mode string) error {
 			value = k
 		}
 	}
-	done := false
-	err := d.reolinkDo(ctx, c, func(base, token string) error {
-		if !done {
-			if _, err := reolinkPost(ctx, base, "SetIrLights", token,
-				map[string]any{"IrLights": map[string]any{"channel": 0, "state": value}}); err != nil {
-				return err
-			}
-			done = true
-		}
-		modes := d.irModes
-		if err := d.reolinkGetIr(ctx, base, token); err != nil || d.ir == "" {
-			d.irModes, d.ir = modes, mode
-		}
-		return nil
-	})
+	err := d.reolinkChange(ctx, c, "SetIrLights", map[string]any{"IrLights": map[string]any{"channel": 0, "state": value}},
+		mode, &d.ir, &d.irModes, d.reolinkGetIr)
 	d.publish(err == nil)
 	return err
 }
 
-// reolinkSet sets the mode and reads it back in the same session. If only the reading back fails, the mode the
-// camera accepted is used.
 func (d *dnCam) reolinkSet(ctx context.Context, c *Camera, mode string) error {
+	return d.reolinkChange(ctx, c, "SetIsp", map[string]any{"Isp": map[string]any{"channel": 0, "dayNight": reolinkValue(mode)}},
+		mode, &d.mode, &d.modes, d.reolinkGetIsp)
+}
+
+// reolinkChange changes a setting to want and reads it back (into now and modes) in the same session. What the camera is
+// set to afterwards counts: some (RLC-820A, E1 Pro) change it at once, think for 8 s and then answer "set config failed".
+// If only the reading back fails, the setting the camera accepted is used.
+func (d *dnCam) reolinkChange(ctx context.Context, c *Camera, cmd string, param any, want string, now *string, modes *[]string,
+	read func(ctx context.Context, base, token string) error) error {
 	done := false
 	return d.reolinkDo(ctx, c, func(base, token string) error {
+		var refused error
 		if !done {
-			if _, err := reolinkPost(ctx, base, "SetIsp", token,
-				map[string]any{"Isp": map[string]any{"channel": 0, "dayNight": reolinkValue(mode)}}); err != nil {
-				return err
+			_, refused = reolinkPost(ctx, base, cmd, token, param)
+			if errors.Is(refused, errGarbled) || errors.Is(refused, errSession) {
+				return refused // tried again
 			}
-			done = true
+			done = refused == nil
 		}
-		modes := d.modes
-		if err := d.reolinkGetIsp(ctx, base, token); err != nil || d.mode == "" {
-			d.modes, d.mode = modes, mode
+		before := *modes
+		if err := read(ctx, base, token); err != nil || *now == "" {
+			if *modes = before; refused == nil {
+				*now = want
+			}
+			return refused
 		}
-		return nil
+		if *now == want {
+			return nil
+		}
+		return refused
 	})
 }
 

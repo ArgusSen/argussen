@@ -55,6 +55,7 @@ func init() {
 	go func() {
 		for {
 			cpuSample()
+			ownUse() // so the first who looks gets a CPU number
 			time.Sleep(5 * time.Second)
 		}
 	}()
@@ -100,13 +101,18 @@ func (s *Server) sysStats() map[string]any {
 	}
 	mem := memPct()
 	var app map[string]any
-	if s.cfg.Ingress { // a Home Assistant app: the app's own use (as the app's page in Home Assistant shows it), not the machine's
-		if a := appStats(); a != nil {
-			cpu, mem = a.CPU, a.MemPct
-			app = map[string]any{"mem_mb": math.Round(a.MemUsage / 1e6), "mem_limit_mb": math.Round(a.MemLimit / 1e6)}
-		}
+	// ArgusSen's own use, not the machine's: as the app's page in Home Assistant shows it, or the Docker container's
+	var a *appUse
+	if s.cfg.Ingress {
+		a = appStats()
+	} else if s.cfg.Standalone {
+		a = ownUse()
 	}
-	return map[string]any{"cpu_pct": cpu, "mem_pct": mem, "app": app, "nas": nas, "argussen": argussen, "storage_ok": !s.storagePaused.Load(), "storage_low": s.storageLow.Load(), "ai_note": aiNote(s.cfg), "storage_local": store.useLocal.Load(),
+	if a != nil {
+		cpu, mem = a.CPU, a.MemPct
+		app = map[string]any{"mem_mb": math.Round(a.MemUsage / 1e6), "mem_limit_mb": math.Round(a.MemLimit / 1e6)}
+	}
+	return map[string]any{"cpu_pct": cpu, "mem_pct": mem, "app": app, "nas": nas, "argussen": argussen, "storage_ok": !s.storagePaused.Load(), "storage_low": s.storageLow.Load(), "ai_note": aiNote(s.cfg), "ai_ok": !s.ev.aiFailed.Load(), "ai_device": aiDevice(s.cfg.AI()), "db_ok": s.dbOK(), "storage_local": store.useLocal.Load(),
 		"uptime_s": int64(time.Since(startTime).Seconds()), "events_today": today}
 }
 
@@ -148,9 +154,109 @@ func appStats() *appUse {
 	return appStatsLast
 }
 
+// ownUse: what ArgusSen uses as a service (install.sh), or the Docker container it runs in.
+func ownUse() *appUse {
+	if a := containerStats("/sys/fs/cgroup" + ownCgroup()); a != nil {
+		return a
+	}
+	if a := containerStats("/sys/fs/cgroup"); a != nil {
+		return a
+	}
+	return containerStatsV1("/sys/fs/cgroup")
+}
+
+// ownCgroup: "/system.slice/argussen.service" when ArgusSen runs as a service (install.sh), "/" in Docker.
+func ownCgroup() string {
+	b, _ := os.ReadFile("/proc/self/cgroup")
+	_, p, _ := strings.Cut(strings.TrimSpace(string(b)), "::")
+	return p
+}
+
+// memTotal: the machine's memory in bytes – in an LXC container what that container has, which only /proc/meminfo knows.
+func memTotal() float64 {
+	b, _ := os.ReadFile("/proc/meminfo")
+	f := strings.Fields(string(b)) // "MemTotal: 1048576 kB"
+	if len(f) < 2 {
+		return 0
+	}
+	n, _ := strconv.ParseFloat(f[1], 64)
+	return n * 1024
+}
+
+// containerStats: the same for a Docker container. /proc shows the whole machine in there, so it comes from the container's
+// cgroup (dir); nil where there is none (not in a container, or cgroup v1).
+func containerStats(dir string) *appUse {
+	num := func(file, name string) float64 { return cgroupNum(dir+"/"+file, name) }
+	used := num("memory.current", "")
+	if used == 0 {
+		return nil
+	}
+	// without files that are only kept because there is room, as Proxmox and free count it (docker stats has half of them in it)
+	return newAppUse(used-num("memory.stat", "file ")+num("memory.stat", "shmem "), num("memory.max", ""), num("cpu.stat", "usage_usec "))
+}
+
+// containerStatsV1: the same with cgroup v1, which Docker on many NASes still uses. Only in Docker: elsewhere these are the whole machine's.
+func containerStatsV1(dir string) *appUse {
+	if _, err := os.Stat("/.dockerenv"); err != nil {
+		return nil
+	}
+	return readV1(dir)
+}
+
+func readV1(dir string) *appUse {
+	mem := func(name string) float64 { return cgroupNum(dir+"/memory/memory.stat", name) }
+	used := mem("total_rss ") + mem("total_shmem ")
+	if used == 0 {
+		return nil
+	}
+	return newAppUse(used, cgroupNum(dir+"/memory/memory.limit_in_bytes", ""), cgroupNum(dir+"/cpuacct/cpuacct.usage", "")/1000)
+}
+
+// cgroupNum: the number after name in the file, or the whole file; 0 when there is none ("max").
+func cgroupNum(file, name string) float64 {
+	b, _ := os.ReadFile(file)
+	for _, l := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(l, name); ok {
+			if n, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+				return n
+			}
+		}
+	}
+	return 0
+}
+
+// newAppUse: used and limit in bytes, cpu = µs used since the start.
+func newAppUse(used, limit, cpu float64) *appUse {
+	a := &appUse{MemUsage: used, MemLimit: limit}
+	if t := memTotal(); a.MemLimit == 0 || a.MemLimit > t && t > 0 { // no limit ("max", or a huge number with v1), so all the machine has
+		a.MemLimit = t
+	}
+	if a.MemLimit > 0 {
+		a.MemPct = 100 * a.MemUsage / a.MemLimit
+	}
+	containerMu.Lock()
+	defer containerMu.Unlock()
+	now := time.Now()
+	if d := now.Sub(containerAt); d >= 2*time.Second { // else the last answer: many may be watching
+		if !containerAt.IsZero() {
+			containerPct = (cpu - containerCPU) / float64(d.Microseconds()) / float64(runtime.NumCPU()) * 100
+		}
+		containerAt, containerCPU = now, cpu
+	}
+	a.CPU = containerPct
+	return a
+}
+
+var (
+	containerMu  sync.Mutex
+	containerAt  time.Time
+	containerCPU float64 // µs used until then
+	containerPct float64
+)
+
 // aiNote: "experimental" when the built-in AI runs on ARM (e.g. Raspberry Pi) – built, but not tested there yet.
 func aiNote(cfg *Config) string {
-	if runtime.GOARCH == "arm64" && strings.Contains(cfg.BlueOnyx, "127.0.0.1") {
+	if runtime.GOARCH == "arm64" && strings.Contains(cfg.AI(), "127.0.0.1") {
 		return "experimental"
 	}
 	return ""

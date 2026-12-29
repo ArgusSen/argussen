@@ -102,6 +102,7 @@ func md5Upper(s string) string {
 type Conn struct {
 	nc      net.Conn
 	r       *bufio.Reader
+	src     *burstReader
 	wmu     sync.Mutex
 	aesKey  []byte
 	block   cipher.Block // AES with aesKey, made once at the login (it was made again for every message)
@@ -123,7 +124,12 @@ func Dial(addr, user, pass string, timeout time.Duration) (*Conn, error) {
 		tc.SetKeepAlive(true)
 		tc.SetReadBuffer(4 << 20) // large keyframes – better in our buffer than lost at the camera
 	}
-	c := &Conn{nc: nc, r: bufio.NewReaderSize(nc, 1<<20)}
+	src, err := newBurstReader(nc)
+	if err != nil {
+		nc.Close()
+		return nil, err
+	}
+	c := &Conn{nc: nc, src: src, r: bufio.NewReaderSize(src, 16<<10)} // small: pictures are read past it, straight to their place
 	nc.SetDeadline(time.Now().Add(timeout))
 	if err := c.login(user, pass); err != nil {
 		nc.Close()
@@ -220,6 +226,7 @@ func (c *Conn) readMsgReuse() (*message, error) { return c.readMsgBody(&c.rbuf) 
 
 func (c *Conn) readMsgBody(reuse *[]byte) (*message, error) {
 	var hb [24]byte
+	c.src.want = 20 - c.r.Buffered()
 	if _, err := io.ReadFull(c.r, hb[:20]); err != nil {
 		return nil, err
 	}
@@ -233,6 +240,7 @@ func (c *Conn) readMsgBody(reuse *[]byte) (*message, error) {
 	m.Status = binary.LittleEndian.Uint16(hb[16:])
 	m.Class = binary.LittleEndian.Uint16(hb[18:])
 	if hasPayloadOffset(m.Class) {
+		c.src.want = 4 - c.r.Buffered()
 		if _, err := io.ReadFull(c.r, hb[20:24]); err != nil {
 			return nil, err
 		}
@@ -250,6 +258,7 @@ func (c *Conn) readMsgBody(reuse *[]byte) (*message, error) {
 	} else {
 		body = make([]byte, m.BodyLen)
 	}
+	c.src.want = len(body) - c.r.Buffered()
 	if _, err := io.ReadFull(c.r, body); err != nil {
 		return nil, err
 	}

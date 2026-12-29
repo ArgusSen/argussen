@@ -29,9 +29,11 @@ type fakeReolink struct {
 	logins    int
 	logouts   int
 	noIsp     bool
-	garble    int // the next N answers to GetIsp/SetIsp are unreadable (as older Reolink firmware does now and then)
-	dropped   int // the next N GetIsp/SetIsp say "please login first"
-	garbleGet int // the next N GetIsp only are unreadable
+	garble    int    // the next N answers to GetIsp/SetIsp are unreadable (as older Reolink firmware does now and then)
+	dropped   int    // the next N GetIsp/SetIsp say "please login first"
+	garbleGet int    // the next N GetIsp only are unreadable
+	afterSet  string // what comes instead of "ok" when a setting was changed: "failed" or "cut" (the connection)
+	stuck     bool   // a setting is not changed: "set config failed"
 	ir        string // the IR lights: "Auto" or "Off" ("" = the camera has no IR lights)
 }
 
@@ -79,6 +81,20 @@ func (f *fakeReolink) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if req[0].Cmd != "Login" && r.URL.Query().Get("token") != "tok123" {
 		fail("please login first")
 		return
+	}
+	if strings.HasPrefix(req[0].Cmd, "Set") {
+		if f.stuck {
+			fail("set config failed")
+			return
+		}
+		if how := f.afterSet; how != "" {
+			ok = func(any, any) {
+				if how == "cut" {
+					panic(http.ErrAbortHandler)
+				}
+				fail("set config failed")
+			}
+		}
 	}
 	switch req[0].Cmd {
 	case "Login":
@@ -613,4 +629,32 @@ func TestIRLightsAPI(t *testing.T) {
 	if mode, _ := dnState("cam2"); mode != dnAuto {
 		t.Errorf("day/night lost without IR lights: %q", mode)
 	}
+}
+
+// Some cameras (RLC-820A, E1 Pro) change the mode at once, think for 8 s and then answer "set config failed": what the
+// camera says it is set to afterwards counts, not that answer. The same when no answer came at all.
+func TestSetCountsWhatTheCameraIsSetTo(t *testing.T) {
+	f := newFakeReolink()
+	srv := httptest.NewTLSServer(f)
+	defer srv.Close()
+	c := testCam(strings.TrimPrefix(srv.URL, "https://"))
+	d, ctx := &dnCam{}, context.Background()
+	for _, how := range []string{"failed", "cut"} {
+		f.dayNight, f.ir, f.afterSet = "Auto", "Auto", how
+		if err := d.set(ctx, c, dnBlackWhite); err != nil || d.mode != dnBlackWhite || !d.ok {
+			t.Errorf("%s: %v, mode %q", how, err, d.mode)
+		}
+		if err := d.setIR(ctx, c, "off"); err != nil || d.ir != "off" || !d.ok {
+			t.Errorf("%s: %v, IR lights %q", how, err, d.ir)
+		}
+	}
+	// really not changed: an error, and the camera's true settings are shown
+	f.dayNight, f.ir, f.afterSet, f.stuck = "Auto", "Auto", "", true
+	if err := d.set(ctx, c, dnBlackWhite); err == nil || d.mode != dnAuto {
+		t.Errorf("not changed: %v, mode %q", err, d.mode)
+	}
+	if err := d.setIR(ctx, c, "off"); err == nil || d.ir != "auto" {
+		t.Errorf("not changed: %v, IR lights %q", err, d.ir)
+	}
+	f.checkNoSecrets(t)
 }

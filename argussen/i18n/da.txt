@@ -38,7 +38,7 @@
 37|Ingen hændelser passer til filteret
 38|Luk fuld skærm
 39|Henter video …
-40|Telefonen kan ikke afspille videoen
+40|Enheden kan ikke afspille videoen
 41|Ingen optagelse her
 42|Kameraet er slukket
 43|Venter på kameraet …
@@ -69,7 +69,7 @@
 68|Afspil
 69|Optagelsen er ikke længere gemt
 70|Hændelsen og optagelsen omkring den bliver ikke slettet.
-71|Beskyttelsen er fjernet – slettes efter 30 dage som normalt.
+71|Beskyttelsen er fjernet – slettes, når den udløber, som normalt.
 72|Hent video
 73|Henter … filen kommer i Downloads (se notifikationen).
 74|Kunne ikke starte hentningen.
@@ -80,7 +80,7 @@
 79|Status
 80|oppe
 81|Lageret (netværksdrev eller USB-drev) er ikke tilgængeligt – optagelsen er sat på pause.
-82|NAS'en svarer ikke – der optages på den lokale disk ({gb} GB ledigt). Optagelserne flyttes til NAS'en, når den er tilbage.
+82|Lageret svarer ikke – der optages på den lokale disk ({gb} GB ledigt). Optagelserne flyttes, når det er tilbage.
 83|Lager
 84|Hjemme
 85|Ude
@@ -106,11 +106,9 @@
 105|Indstillinger
 106|Brugere
 107|Opret brugere, kameraadgang, adgangskoder
-108|Tilføj og ret kameraer, bevægelse og AI
 109|Hvor optagelserne gemmes
 110|Generelt
-111|Visning, min konto, app-version
-112|Alt hvad ArgusSen har gjort
+111|Visning, min konto, om ArgusSen
 113|Gem og genstart ArgusSen
 114|Netværksdrev {n}
 115|i brug
@@ -131,7 +129,7 @@
 130|Vis bokse i live
 131|Tegner AI-fund oven på live-videoen
 132|De to nye adgangskoder er ikke ens
-133|Adgangskoden er skiftet. Andre telefoner er logget ud.
+133|Adgangskoden er skiftet. Andre enheder er logget ud.
 134|Nuværende adgangskode
 135|Ny adgangskode (mindst 8 tegn)
 136|Ny adgangskode igen
@@ -140,7 +138,7 @@
 139|Du er logget ind gennem Home Assistant.
 140|Skift adgangskode
 141|Log ud
-142|App
+142|Om
 143|Version
 144|Søg efter opdatering
 145|Tilføj bruger
@@ -148,12 +146,11 @@
 147|Alle kameraer
 148|Ingen kameraer
 149|Også kameraer, der tilføjes senere
-150|Ny bruger
 151|Uændret
 152|Brugernavn
 153|Adgangskode (mindst 8 tegn)
 154|Ny adgangskode (tom = uændret)
-155|Brugerens telefoner logges ud, når koden skiftes
+155|Brugerens enheder logges ud, når koden skiftes
 156|Det er dig – din egen admin-ret kan ikke fjernes.
 157|Admin
 158|Kan rette kameraer, brugere og indstillinger
@@ -172,18 +169,14 @@
 171|Gemt.
 172|Kamera
 173|Kameraet findes ikke
-174|1 · Forbindelse
-175|2 · Hvem må se og drift
 176|Aktiv
 177|må være slukket
 178|kun dem, der ser alle
-179|3 · Home Assistant
-180|4 · Bevægelse og AI
 181|Følsomhed {n}
 182|ingen hændelser
 183|Kameraet kører ikke
 184|Slet kameraet {name}?
-185|Optagelserne bliver liggende, til de udløber (14/30 dage).
+185|Optagelserne bliver liggende, til de udløber (se Lager).
 186|Slet kamera
 187|Nyt kamera
 188|Forbindelse
@@ -272,7 +265,7 @@
 271|fejler med det samme
 272|virker
 273|Automatisk – Home Assistants sprog ({name})
-274|Bruges til appen, loggen og navnene på enhederne i Home Assistant.
+274|Bruges til appen, loggen og navnene på entiteterne i Home Assistant.
 275|Sprog på denne enhed
 276|Samme som ArgusSen ({name})
 277|Fundne adresser: {main} og {sub}
@@ -320,8 +313,8 @@
 319|Behold optagelser
 320|Nye Home Assistant-brugere ser alle kameraer
 321|ONVIF skal være slået til i kameraet, ofte under Netværk eller Integration.
-322|Kun nødvendig for at logge ind fra ArgusSens telefon-app – i Home Assistant er brugeren allerede logget ind.
-323|Kun kameraer med kabel kan optage 24/7 – batterikameraer understøttes ikke.
+322|Kun nødvendig for at logge ind uden om Home Assistant (fx integrationen på en anden Home Assistant) – i Home Assistant er brugeren allerede logget ind.
+323|Batterikameraer kan ikke optage 24/7 og understøttes ikke. Kameraer med strømforsyning virker, også på wifi.
 324|Ellers ser de ingen kameraer, før du vælger nogle her. Home Assistant-administratorer ser altid alle.
 325|RTSP skal være slået til i kameraet (ofte port 554).
 326|Søgt i: {nets}. Er dine kameraer på et andet netværk (fx et separat kameranetværk/VLAN), så skriv det her – Home Assistant skal kunne nå det:
@@ -346,7 +339,7 @@
 345|Velkommen til ArgusSen. Opret den første administrator – den kan tilføje kameraer og brugere og ændre alle indstillinger.
 346|Gentag adgangskoden
 347|Optagelsesmappen
-348|Optagelserne gemmes i den mappe, der er koblet til /recordings (docker-compose.yml) – fx en NAS-deling, der er monteret på maskinen.
+348|Optagelserne gemmes i denne mappe. Den ændres uden for ArgusSen: i docker-compose.yml (/recordings) eller i /etc/argussen.env – fx til en NAS-deling, der er monteret på maskinen.
 349|Ingen grænse
 350|ArgusSen bruger {used} af {max}.
 351|ArgusSen bruger {used}.
@@ -354,16 +347,11 @@
 353|Grænse i GB
 354|Tom = ingen grænse. Fylder optagelserne mere, slettes de ældste først – aldrig dem omkring beskyttede hændelser.
 355|ArgusSen bruger
-356|Ændr rækkefølge
-357|Flyt kameraerne op eller ned, og tryk Gem.
-358|Flyt op
-359|Flyt ned
 360|Færdig
 361|Træk kameraerne på plads
 362|Ret
 363|Zone
 364|Zoner
-365|5 · Zoner
 366|Ingen zoner
 367|{z} zoner, {i} områder der ignoreres
 368|Tilføj en zone eller et område, der skal ignoreres, herunder. Zoner giver hændelserne deres navn (fx "Person · Indkørsel"); områder, der ignoreres, holdes ude af bevægelse og AI.
@@ -456,16 +444,11 @@ s65|et zonenavn kan højst være 30 tegn
 401|Mus: rul på videoen for at zoome · rul på linjen for at springe 1 minut
 402|Mus: rul på videoen for at zoome · rul på linjen for at springe 10 sekunder
 403|Tryk for at åbne · hold nede for at flytte
-404|Rækkefølge af kameraer
-405|Du bruger din egen rækkefølge af kameraerne.
-406|Brug standardrækkefølgen
-407|Hold et kamera nede i oversigten og træk det for at sætte kameraerne i din egen rækkefølge (kun for dig).
-408|Dette er standardrækkefølgen – for alle, der ikke har flyttet kameraerne i deres egen oversigt.
 409|Klik for at åbne · hold nede for at flytte
 410|Farvet = optaget · orange = hændelse · klik på linjen for at spole
 411|Orange = hændelsen · {f} s før og {e} s efter er med · klik for at spole
 412|Sprog i Home Assistant og loggen
-413|Navnene på enhederne i Home Assistant og loggen – og appens sprog på enheder, der står på “Samme som ArgusSen”.
+413|Navnene på entiteterne i Home Assistant og loggen – og appens sprog på enheder, der står på “Samme som ArgusSen”.
 414|Sprog i appen på denne enhed
 415|Vælg
 416|Annullér
@@ -487,8 +470,6 @@ s67|giv positionen et navn (højst 30 tegn)
 s68|kameraet kan ikke drejes
 s69|ukendt PTZ-kommando
 430|Pakke
-431|AI-model til natten
-432|En større model til infrarøde billeder: finder flere personer i mørke, men bruger meget mere CPU, mens der er bevægelse. Fra = dagmodellen bruges både dag og nat.
 433|Måler, hvor meget plads ArgusSen bruger …
 434|Farvet = optaget · orange = hændelse · klik eller træk på linjen for at spole
 435|Farvet = optaget · orange = hændelse · tryk eller træk på linjen for at spole
@@ -503,3 +484,82 @@ s70|ArgusSen er kun for administratorer – en administrator kan give adgang und
 443|Fra: de ser kun "ArgusSen er kun for administratorer" i sidepanelet.
 444|Give Home Assistant-brugere, der ikke er administratorer, adgang til ArgusSen?
 445|Lokal disk {n}
+446|Tema
+447|Klassisk
+456|Lyd
+457|Kameraets mikrofon i optagelser og live. Fra som standard – mikrofonen skal også være slået til i kameraet.
+458|Lydoptagelse er begrænset ved lov i mange lande: at optage samtaler mellem andre i hemmelighed er strafbart fx i Danmark, og nogle lande kræver samtykke fra alle, der optages. Fortæl alle, der kan høres, om det (fx med et skilt), og tjek reglerne der, hvor du bor.
+459|Lyd fylder ca. 0,7 GB mere om dagen for hver strøm, der gemmes (SD og HD).
+460|Slå lyd til for dette kamera?
+461|Slå lyden til
+462|Slå lyden fra
+463|lyd
+464|med lyd
+465|lyd slået til, men kameraet sender ingen
+466|Mere detalje
+467|Finder personer længere væk – ca. tre gange så meget CPU, mens noget bevæger sig
+468|Administrator
+469|Se, hvor optagelserne gemmes, og hvor længe de beholdes – standarden er fin at starte med.
+470|Næste: find dine kameraer
+471|Vælg et kamera, skriv dets brugernavn og adgangskode, og tryk Test forbindelse. Når det virker, så opret det – så ser du det live. Gå tilbage for at tilføje det næste.
+472|Søgt i: {nets}. Er dine kameraer på et andet netværk (fx et separat kameranetværk/VLAN), så skriv det her – ArgusSen skal kunne nå det:
+473|Klassisk – afrundet
+474|{p} % brugt
+475|Til
+476|Fra
+477|Alt
+478|Kører uden fejl
+479|Hændelser, indstillinger og logins kan ikke gemmes – disken med ArgusSens database er sandsynligvis fuld.
+480|Database
+481|AI'en kører på grafikchippen: {name}
+482|AI'en skulle bruge grafikchippen, men kører på processoren: {why}
+483|AI på grafikchippen
+484|En Intel-grafikchip (5. generation eller nyere) klarer AI'ens beregninger, og processoren slipper næsten helt. Første gang hentes 170–230 MB, og det fylder op til 600 MB på disken.
+485|Grafikchippen gøres klar – det kan tage nogle minutter. Indtil da kører AI'en på processoren.
+486|Der blev ikke fundet en Intel-grafikchip, som ArgusSen kan bruge. I Docker, en container eller en virtuel maskine skal den først have adgang til chippen – se vejledningen.
+487|Ingen AI – hændelser kommer af bevægelse
+488|Indbygget AI
+489|Min egen AI-server
+490|AI-serverens adresse
+491|Blue Onyx, CodeProject.AI eller en anden server med samme API, fx http://192.168.1.10:32168
+492|Finder personer, biler, varebiler og cykler. Første gang hentes modellen (27 MB).
+493|AI'en starter …
+494|AI'en kører
+497|Visning
+498|Kamerabilleder
+499|Adgang for dens brugere
+500|Placering
+501|Codec
+502|Opløsning
+503|Billeder pr. sekund (målt)
+504|Modtaget bitrate
+505|Online siden
+506|Optaget i dag
+507|Hentes med
+508|Fuld opløsning (HD)
+509|Lav opløsning (SD)
+510|kameraet sender ingen
+511|måler …
+513|Live-siden som video
+514|Fra = et stillbillede hvert 1,5–3 sekund, som bruger mindre data
+515|Alle lige store
+516|1 stort
+517|2 store
+518|4 store
+519|Hold nede for at flytte
+520|En gratis videooptager med åben kildekode til dine egne kameraer.
+521|Appen på denne telefon
+522|Licens
+524|Nyheder
+525|Vejledning
+526|Meld en fejl
+527|Kildekode
+528|Licenser for den software, der er med
+529|Et uafhængigt projekt uden tilknytning til Reolink eller Home Assistant.
+s71|den første administrator kan kun oprettes fra ArgusSens egen side, åbnet med serverens IP-adresse eller lokale navn
+s72|intet billede i 20 s
+s73|kan ikke optage: drevet svarer ikke
+s74|kameraet har fået en ny adresse – skriv dets adgangskode igen
+s75|uventet fejl
+s76|adressen skal se ud som http://192.168.1.10:32168
+s77|intet svar fra GitHub

@@ -1,12 +1,10 @@
 package main
 
 import (
-	"argus/bc"
+	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/url"
 	"os"
@@ -42,6 +40,7 @@ type CamState struct {
 	MainVia    string    `json:"main_via"` // the method the stream is fetched with right now (bc/flv/rtsp)
 	SubVia     string    `json:"sub_via"`
 	Ringing    bool      `json:"ringing,omitempty"` // a doorbell's button is pressed right now (doorbell.go)
+	Sound      string    `json:"sound,omitempty"`   // sound switched on: "on" = the camera sends it, "none" = it sends none
 }
 
 type CamRunner struct {
@@ -49,9 +48,14 @@ type CamRunner struct {
 	cfg *Config
 	ev  *EventManager
 
-	mu    sync.Mutex
-	state CamState
-	last  *Frame
+	mu       sync.Mutex
+	state    CamState
+	last     *Frame
+	audioLog map[string]string // the sound last logged per stream (noteAudio)
+	mute     map[string]bool   // this stream runs without sound next time (ffmpegIn)
+	empty    map[string]int    // runs with sound in a row that gave no picture
+	meters   map[string]*meter // what each stream sends now (streaminfo.go)
+	recErr   map[string]string // what is wrong with the recording, per stream (recorded)
 
 	gateMu   sync.Mutex
 	lastConn time.Time
@@ -59,14 +63,15 @@ type CamRunner struct {
 	protoMu sync.Mutex
 	pstate  map[string]*protoState // fallback methods per stream (failover.go)
 
-	procMu sync.Mutex
-	procs  map[string]*exec.Cmd // running ffmpeg per stream
+	stopMu sync.Mutex
+	stops  map[string]context.CancelCauseFunc // ends the running stream (it starts again by itself)
+	since  map[string]time.Time               // when it was started
 
 	snapMu  sync.Mutex
 	snapAt  time.Time // the frame the cached still image was made from
 	snapJPG []byte
 
-	// frameMu guards last: runSub fills two frame buffers in turn, so the newest frame may only be read while frameMu
+	// frameMu guards last: the frames lie in two buffers that are filled in turn (pictures.go), so the newest frame may only be read while frameMu
 	// is held (withLastFrame) – then the other buffer is never in use when it is filled again.
 	frameMu sync.RWMutex
 
@@ -103,38 +108,40 @@ func (r *CamRunner) Snapshot() ([]byte, error) {
 	return jpg, nil
 }
 
-func (r *CamRunner) setProc(stream string, c *exec.Cmd) {
-	r.procMu.Lock()
-	if r.procs == nil {
-		r.procs = map[string]*exec.Cmd{}
+// restart ends a stream, which then starts again.
+func (r *CamRunner) restart(stream string, why error) {
+	r.stopMu.Lock()
+	defer r.stopMu.Unlock()
+	if stop := r.stops[stream]; stop != nil {
+		stop(why)
 	}
-	r.procs[stream] = c
-	r.procMu.Unlock()
 }
 
-// qualityLoop: Reolink now and then delivers a "bad" connection with broken frames (seen after reconnects).
-// Every 5 minutes 10 s of the latest complete segment is decoded; if there are errors, the stream reconnects.
+// qualityLoop: Reolink now and then delivers a "bad" connection with broken frames (seen after reconnects). Two minutes into
+// every connection, and then once an hour, 3 s of the latest complete HD file are decoded; if there are errors, the stream
+// reconnects. (The sub stream is decoded all the time: analyse.)
 func (r *CamRunner) qualityLoop(ctx context.Context) {
+	var checked time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(5 * time.Minute):
+		case <-time.After(30 * time.Second):
 		}
-		for _, s := range []string{"main", "sub"} {
-			f := lastCompleteFile(r.segDir(s))
-			if f == "" {
-				continue
-			}
-			n := decodeErrors(ctx, f, 10)
-			if n > 10 {
-				log.Printf("%s/%s: %d decoding errors in 10 s – reconnecting", r.cam.ID, s, n)
-				r.procMu.Lock()
-				if c := r.procs[s]; c != nil && c.Process != nil {
-					c.Process.Kill()
-				}
-				r.procMu.Unlock()
-			}
+		r.stopMu.Lock()
+		since := r.since["main"]
+		r.stopMu.Unlock()
+		if since.IsZero() || time.Since(since) < 150*time.Second || checked.After(since) && time.Since(checked) < time.Hour {
+			continue
+		}
+		f := lastCompleteFile(r.segDir("main"))
+		if f == "" {
+			continue
+		}
+		checked = time.Now()
+		if n := decodeErrors(ctx, f, 3); n > 3 {
+			log.Printf("%s/%s: %d decoding errors in 3 s – reconnecting", r.cam.ID, "main", n)
+			r.restart("main", errRestart)
 		}
 	}
 }
@@ -142,10 +149,20 @@ func (r *CamRunner) qualityLoop(ctx context.Context) {
 func decodeErrors(ctx context.Context, file string, secs int) int {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	out, _ := exec.CommandContext(ctx, "nice", "-n", "10", "ffmpeg", "-nostdin", "-loglevel", "repeat+error",
-		"-threads", "1", "-t", strconv.Itoa(secs), "-i", file, "-f", "null", "-").CombinedOutput()
+	f, err := os.Open(file) // ffmpeg may not open it itself (startWithoutRights)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	var out bytes.Buffer
+	outputWithoutRights(func() *exec.Cmd {
+		cmd := exec.CommandContext(ctx, "nice", "-n", "10", "ffmpeg", "-loglevel", "repeat+error",
+			"-threads", "1", "-t", strconv.Itoa(secs), "-f", "mpegts", "-i", "pipe:0", "-an", "-f", "null", "-") // video only: sound has nothing to do with the connection
+		cmd.Stdin, cmd.Stderr = f, &out
+		return cmd
+	})
 	n := 0
-	for _, l := range strings.Split(string(out), "\n") {
+	for _, l := range strings.Split(out.String(), "\n") {
 		if strings.Contains(l, "@") && !strings.Contains(l, "dts") {
 			n++
 		}
@@ -187,10 +204,20 @@ func newCamRunner(cam *Camera, cfg *Config, ev *EventManager) *CamRunner {
 func (r *CamRunner) State() CamState {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.state
+	st := r.state
+	if r.cam.Audio {
+		for _, codec := range r.audioLog { // known once a stream has started (noteAudio)
+			if codec != "" {
+				st.Sound = "on"
+				break
+			}
+			st.Sound = "none"
+		}
+	}
+	return st
 }
 
-// withLastFrame runs fn with the newest frame, if there is one. The frame's buffer is reused by runSub, so fn must not
+// withLastFrame runs fn with the newest frame, if there is one. The frame's buffer is reused (pictures.go), so fn must not
 // keep it (use f.clone()). Returns false without a frame.
 func (r *CamRunner) withLastFrame(fn func(f *Frame)) bool {
 	r.frameMu.RLock()
@@ -202,7 +229,7 @@ func (r *CamRunner) withLastFrame(fn func(f *Frame)) bool {
 	return true
 }
 
-// clone: a copy of the frame that may be kept (runSub reuses the frame buffers).
+// clone: a copy of the frame that may be kept (the frame buffers are reused).
 func (f *Frame) clone() *Frame {
 	c := *f
 	c.YUV = append([]byte(nil), f.YUV...)
@@ -219,40 +246,19 @@ func (r *CamRunner) segDir(stream string) string {
 	return filepath.Join(store.Active(), "rec", r.cam.ID, stream)
 }
 
-// ensureDirs creates the day folders for today and tomorrow (ffmpeg does not create folders itself).
-func (r *CamRunner) ensureDirs() {
-	now := time.Now().UTC()
-	for _, s := range []string{"main", "sub"} {
-		for _, d := range []time.Time{now, now.Add(24 * time.Hour)} {
-			os.MkdirAll(filepath.Join(r.segDir(s), d.Format("20060102")), 0o755)
-		}
-	}
-}
-
 func (r *CamRunner) Run(ctx context.Context) {
-	r.ensureDirs()
-	go func() {
-		t := time.NewTicker(time.Hour)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				r.ensureDirs()
-			}
-		}
-	}()
 	r.initProtos()
 	go r.preferLoop(ctx, "main")
 	go r.preferLoop(ctx, "sub")
 	go r.qualityLoop(ctx)
-	go r.loop(ctx, "main", r.runMain)
-	r.loop(ctx, "sub", r.runSub)
+	var wg sync.WaitGroup
+	wg.Go(func() { r.loop(ctx, "main") })
+	r.loop(ctx, "sub")
+	wg.Wait()
 }
 
 // loop restarts a stream when it drops, with increasing waiting time.
-func (r *CamRunner) loop(ctx context.Context, stream string, run func(context.Context) error) {
+func (r *CamRunner) loop(ctx context.Context, stream string) {
 	wait := 5 * time.Second
 	lastErr := ""
 	var failingSince time.Time
@@ -267,7 +273,7 @@ func (r *CamRunner) loop(ctx context.Context, stream string, run func(context.Co
 		r.setVia(stream)
 		start := time.Now()
 		rememberTimer := time.AfterFunc(stableRun, func() { r.markWorking(stream) }) // runs stably → remember the method
-		err := run(ctx)
+		err := r.runStream(ctx, stream)
 		rememberTimer.Stop()
 		if ctx.Err() != nil {
 			return
@@ -294,7 +300,7 @@ func (r *CamRunner) loop(ctx context.Context, stream string, run func(context.Co
 			r.protoMu.Lock()
 			n := len(r.pstate[stream].list)
 			r.protoMu.Unlock()
-			if n > 1 && !(err != nil && isOutputError(err.Error())) && (time.Since(failingSince) >= switchAfter || fastFails >= fastFailLimit) {
+			if n > 1 && (time.Since(failingSince) >= switchAfter || fastFails >= fastFailLimit) {
 				reason := "could not run for 5 min"
 				if fastFails >= fastFailLimit {
 					reason = "fails immediately"
@@ -335,10 +341,12 @@ func (r *CamRunner) loop(ctx context.Context, stream string, run func(context.Co
 				s.SubOK, s.SubErr = false, msg
 			}
 		})
-		r.ensureDirs()      // the day folders may have been deleted from outside (e.g. cleaned up on the NAS)
-		if msg != lastErr { // log only when the error changes (a switched-off camera can be gone for days)
+		if msg != lastErr && err != errRestart { // log only when the error changes (a switched-off camera can be gone for days)
 			log.Printf("%s/%s: %s – retrying", r.cam.ID, stream, msg)
 			lastErr = msg
+		}
+		if err == errRestart { // our own choice, not a fault of the camera (gate keeps the connections apart)
+			continue
 		}
 		if time.Since(start) > 2*time.Minute {
 			wait = 5 * time.Second
@@ -353,21 +361,31 @@ func (r *CamRunner) loop(ctx context.Context, stream string, run func(context.Co
 	}
 }
 
-var ffmpegEnv = append(os.Environ(), "TZ=UTC")
-
 func inputArgs(u string) []string {
 	base := []string{"-nostdin", "-hide_banner", "-loglevel", "error"}
 	if strings.HasPrefix(u, "rtsp:") || strings.HasPrefix(u, "rtsps:") {
 		return append(base, "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", u)
 	}
-	return append(base, "-rw_timeout", "10000000", "-i", u)
+	// the format is given: ffmpeg would otherwise go by what comes, and a playlist would send it to other addresses
+	return append(base, "-rw_timeout", "10000000", "-f", "flv", "-i", u)
 }
 
-func (r *CamRunner) segmentArgs(stream string) []string {
-	return []string{"-map", "0:v:0", "-c", "copy", "-f", "segment",
-		"-segment_time", "60", "-segment_atclocktime", "1", "-reset_timestamps", "1",
-		"-strftime", "1", "-segment_format", "mpegts",
-		filepath.Join(r.segDir(stream), "%Y%m%d", "%H%M%S.ts")}
+// avMap: what an output takes from the camera – the video and, when the camera's sound is switched on (Camera.Audio,
+// off by default), its first audio track ("" = no sound). AAC (all Reolink cameras) is copied and costs no CPU; anything
+// else (e.g. G.711) cannot go into MPEG-TS or MP4 – copied, it would stop the whole recording – so it is turned into AAC,
+// measured about 0.3 % of a core per output. "?": a stream without sound gives video only.
+func avMap(audio string) []string {
+	m := []string{"-map", "0:v:0", "-c", "copy"}
+	if audio != "" {
+		// -max_interleave_delta: if the sound stops mid-stream, ffmpeg holds the video back 10 s waiting for it (measured) – 0.5 s
+		// -copyinkf:a: over RTSP the sound packets are not marked as key frames, and ffmpeg 7 (the one in the image) then
+		// drops every one of them when copying – the recording gets an empty sound track (2026-12-21; ffmpeg 6 did not)
+		m = append(m, "-map", "0:a:0?", "-max_interleave_delta", "500000", "-copyinkf:a")
+		if audio != "aac" {
+			m = append(m, "-c:a", "aac", "-b:a", "32k")
+		}
+	}
+	return m
 }
 
 // lastLine keeps ffmpeg's last error line without leaking the password.
@@ -413,198 +431,63 @@ func (l *lastLine) err(e error) error {
 	return e
 }
 
-// liveDir: short HLS segments in RAM for live view (same connection as the recording, no re-encoding).
 // subTooBig: the sub stream is too big for motion detection and phones – or it is the main stream (a Reolink fault:
 // with two connections at almost the same moment, the sub stream can send the main stream). At most about 1.3
 // megapixels and 2560 pixels on the longest side: 640x480, 1280x720, 1280x960 and wide panoramas such as 1536x432 pass.
 func subTooBig(w, h int) bool { return w*h > 1_300_000 || max(w, h) > 2560 }
 
-func liveDir(cam, stream string) string { return filepath.Join("/dev/shm/argus/live", cam, stream) }
-
-func (r *CamRunner) liveArgs(stream string) []string {
-	d := liveDir(r.cam.ID, stream)
-	os.RemoveAll(d)
-	os.MkdirAll(d, 0o755)
-	return []string{"-map", "0:v:0", "-c", "copy", "-f", "hls", "-hls_time", "1", "-hls_list_size", "6", "-hls_delete_threshold", "6",
-		"-hls_flags", "delete_segments+independent_segments+temp_file",
-		"-hls_segment_filename", filepath.Join(d, "%d.ts"), filepath.Join(d, "index.m3u8")}
+// wantSound: sound is switched on for the camera, and the stream is not running without it for now (ffmpegIn).
+func (r *CamRunner) wantSound(stream string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.cam.Audio && !r.mute[stream]
 }
 
-// bcInput fetches the stream with Reolink's own protocol (package bc) and delivers MPEG-TS to ffmpeg on stdin.
-// Waits until the camera has reported the frame size. stop() closes the connection cleanly; bcErr() gives the reason if it died.
-func (r *CamRunner) bcInput(ctx context.Context, stream string) (args []string, stdin io.Reader, w, h int, stop func(), bcErr func() error, err error) {
-	st := "mainStream"
-	if stream == "sub" {
-		st = "subStream"
-	}
-	cctx, cancel := context.WithCancel(ctx)
-	pr, pw := io.Pipe()
-	info := make(chan [2]int, 1)
-	stats := &bc.Stats{OnInfo: func(w, h int) {
-		select {
-		case info <- [2]int{w, h}:
-		default:
-		}
-	}}
-	if stream == "sub" && isDoorbell(r.ev.settings, r.cam) {
-		// a doorbell: the presses come on the same connection (doorbell.go) – no extra login on the camera
-		stats.OnAlarm = r.onAlarm
-		r.alarmOnStream.Store(true)
-	}
-	var mu sync.Mutex
-	var lastErr error
-	done := make(chan struct{})
-	mux := bc.NewTSMuxer(pw)
-	go func() {
-		started := false
-		e := bc.Stream(cctx, fmt.Sprintf("%s:%d", r.cam.Host, r.cam.bcPort()), r.cam.user, r.cam.pass, st, func(f bc.Frame) {
-			if !started { // ffmpeg must start on a keyframe
-				if !f.Key {
-					return
-				}
-				started = true
-			}
-			if mux.WriteFrame(f) != nil {
-				cancel()
-			}
-		}, stats)
-		if stats.OnAlarm != nil { // the presses no longer come this way – a listener of its own takes over (doorbell.go)
-			r.alarmOnStream.Store(false)
-			r.setRinging(false)
-		}
-		if e == nil {
-			e = io.EOF
-		}
-		mu.Lock()
-		lastErr = e
-		mu.Unlock()
-		pw.CloseWithError(e)
-		close(done)
-	}()
-	stop = func() { cancel(); pr.Close(); <-done }
-	bcErr = func() error {
-		mu.Lock()
-		defer mu.Unlock()
-		if lastErr == io.EOF || errors.Is(lastErr, context.Canceled) {
-			return nil
-		}
-		return lastErr
-	}
-	select {
-	case wh := <-info:
-		w, h = wh[0], wh[1]
-	case <-done:
-		stop()
-		if e := bcErr(); e != nil {
-			return nil, nil, 0, 0, nil, nil, e
-		}
-		return nil, nil, 0, 0, nil, nil, errors.New("the camera closed the connection")
-	case <-time.After(20 * time.Second):
-		stop()
-		return nil, nil, 0, 0, nil, nil, errors.New("the camera sent no image size")
-	}
-	args = []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-f", "mpegts", "-i", "pipe:0"}
-	return args, pr, w, h, stop, bcErr, nil
+// soundSwitch notices that the camera's microphone was switched on or off while a bc stream runs. The stream must then
+// start again: a sound track without sound stops the players, and sound without a track is lost. Measured on the camera's
+// own clock, so a slow network does not look like silence.
+type soundSwitch struct {
+	last         uint32
+	have         bool
+	ran, silence int64 // µs of video since the start and since the last sound
 }
 
-// startWithMSE starts ffmpeg with the fast live view's output on file descriptor 3 (livemse.go). The returned function
-// waits until that output has been read to the end – call it after cmd.Wait.
-func (r *CamRunner) startWithMSE(cmd *exec.Cmd, stream string) (func(), error) {
-	pr, pw, err := os.Pipe()
-	if err != nil {
-		return nil, err
+func (s *soundSwitch) frame(micros uint32, track bool) (restart bool) {
+	if d := int64(micros - s.last); s.have && d < 5_000_000 { // a longer step is a jump in the clock
+		s.ran += d
+		s.silence += d
 	}
-	cmd.ExtraFiles = []*os.File{pw}
-	if err := cmd.Start(); err != nil {
-		pr.Close()
-		pw.Close()
-		return nil, err
-	}
-	pw.Close() // only ffmpeg writes
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		defer pr.Close()
-		feedMSE(pr, mseHubFor(r.cam.ID, stream))
-	}()
-	return func() { <-done }, nil
+	s.last, s.have = micros, true
+	return track && s.silence > 10_000_000
 }
 
-func (r *CamRunner) runMain(ctx context.Context) error {
-	r.gate(ctx)
-	var args []string
-	var stdin io.Reader
-	var bcErr func() error
-	if r.proto("main") == "bc" {
-		a, in, _, _, stop, be, err := r.bcInput(ctx, "main")
-		if err != nil {
-			return err
-		}
-		defer stop()
-		args, stdin, bcErr = a, in, be
-	} else {
-		args = inputArgs(r.cam.urlFor("main", r.proto("main")))
-	}
-	args = append(args, r.segmentArgs("main")...)
-	args = append(args, r.liveArgs("main")...)
-	args = append(args, mseArgs()...)
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	cmd.Env = ffmpegEnv
-	cmd.Stdin = stdin
-	ll := &lastLine{cam: r.cam}
-	cmd.Stderr = ll
-	mseDone, err := r.startWithMSE(cmd, "main")
-	if err != nil {
-		return err
-	}
-	defer mseDone()
-	r.setProc("main", cmd)
-	// Watchdog: if nothing is written to the recording for 90 s, restart.
-	done := make(chan struct{})
-	go func() {
-		t := time.NewTicker(30 * time.Second)
-		defer t.Stop()
-		var lastSize int64 = -1
-		stale := 0
-		for {
-			select {
-			case <-done:
-				return
-			case <-t.C:
-				sz := newestSize(r.segDir("main"))
-				if sz > 0 && sz != lastSize {
-					stale = 0
-					r.set(func(s *CamState) { s.MainOK, s.MainErr = true, "" })
-				} else if stale++; stale >= 3 {
-					log.Printf("%s/main: no data for 90 s – restarting", r.cam.ID)
-					cmd.Process.Kill()
-				}
-				lastSize = sz
-			}
-		}
-	}()
-	err = cmd.Wait()
-	close(done)
-	if bcErr != nil {
-		if e := bcErr(); e != nil {
-			return e
-		}
-	}
-	return ll.err(err)
+// sound: sound that first shows up minutes into a stream without a track. Earlier is just a slow start – starting again
+// for that could go on forever.
+func (s *soundSwitch) sound(track bool) (restart bool) {
+	s.silence = 0
+	return !track && s.ran > 5*60_000_000
 }
 
-// newestSize gives the size of the newest segment file (in today's folder).
-func newestSize(dir string) int64 {
-	d := filepath.Join(dir, time.Now().UTC().Format("20060102"))
-	ents, err := os.ReadDir(d)
-	if err != nil || len(ents) == 0 {
-		return 0
+// noteAudio logs (once per change) when a camera with sound switched on sends none, or sound that has to be converted.
+func (r *CamRunner) noteAudio(stream, codec string) string {
+	r.mu.Lock()
+	old, seen := r.audioLog[stream]
+	if r.audioLog == nil {
+		r.audioLog = map[string]string{}
 	}
-	fi, err := ents[len(ents)-1].Info()
-	if err != nil {
-		return 0
+	r.audioLog[stream] = codec
+	r.mu.Unlock()
+	if seen && old == codec {
+		return codec
 	}
-	return fi.Size() + fi.ModTime().UnixNano()
+	switch codec {
+	case "aac":
+	case "":
+		log.Printf("%s/%s: sound is switched on, but the camera sends none – check that its microphone is on", r.cam.ID, stream)
+	default:
+		log.Printf("%s/%s: the camera's sound is %s – converted to AAC (uses a little CPU; choose AAC in the camera to avoid it)", r.cam.ID, stream, codec)
+	}
+	return codec
 }
 
 // lastCompleteSize: the size of the second newest segment (the newest is still being written).
@@ -622,189 +505,48 @@ func lastCompleteSize(dir string) int64 {
 }
 
 func probeSize(ctx context.Context, u string) (int, int, error) {
-	w, h, _, err := probeStream(ctx, u)
+	w, h, _, _, err := probeStream(ctx, u, false)
 	return w, h, err
 }
 
-// probeStream: the size and codec (h264, hevc …) of a stream's video.
-func probeStream(ctx context.Context, u string) (int, int, string, error) {
+// probeStream: the size and codec (h264, hevc …) of a stream's video, and the codec of its sound ("" = none). With sound,
+// it listens for 3 s: some cameras announce sound but never send any, and an empty sound track stops the players.
+func probeStream(ctx context.Context, u string, sound bool) (w, h int, codec, audio string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	args := []string{"-v", "error", "-rw_timeout", "10000000"}
 	if strings.HasPrefix(u, "rtsp:") || strings.HasPrefix(u, "rtsps:") {
 		args = []string{"-v", "error", "-rtsp_transport", "tcp", "-timeout", "10000000"}
 	}
-	args = append(args, "-select_streams", "v:0", "-show_entries", "stream=width,height,codec_name", "-of", "json", u)
-	out, err := exec.CommandContext(ctx, "ffprobe", args...).Output()
+	if strings.HasPrefix(u, "https:") { // a Reolink's FLV (see inputArgs)
+		args = append(args, "-f", "flv")
+	}
+	if sound {
+		args = append(args, "-count_packets", "-read_intervals", "%+3")
+	}
+	args = append(args, "-show_entries", "stream=codec_type,width,height,codec_name,nb_read_packets", "-of", "json", u)
+	out, err := outputWithoutRights(func() *exec.Cmd { return exec.CommandContext(ctx, "ffprobe", args...) })
 	if err != nil {
-		return 0, 0, "", fmt.Errorf("the camera is not responding")
+		return 0, 0, "", "", fmt.Errorf("the camera is not responding")
 	}
 	var p struct {
 		Streams []struct {
+			Type          string `json:"codec_type"`
 			Width, Height int
 			Codec         string `json:"codec_name"`
+			Packets       string `json:"nb_read_packets"` // left out when none came
 		}
 	}
 	json.Unmarshal(out, &p)
-	if len(p.Streams) == 0 || p.Streams[0].Width == 0 {
-		return 0, 0, "", fmt.Errorf("no video in the sub stream")
-	}
-	return p.Streams[0].Width, p.Streams[0].Height, p.Streams[0].Codec, nil
-}
-
-// runSub records the sub stream and at the same time decodes it for motion analysis – one connection to the camera.
-func (r *CamRunner) runSub(ctx context.Context) error {
-	r.gate(ctx)
-	var w, h int
-	var err error
-	var bcArgs []string
-	var stdin io.Reader
-	var bcErr func() error
-	if r.proto("sub") == "bc" {
-		var stop func()
-		bcArgs, stdin, w, h, stop, bcErr, err = r.bcInput(ctx, "sub")
-		if err != nil {
-			return err
-		}
-		defer stop()
-	} else if w, h, err = probeSize(ctx, r.cam.urlFor("sub", r.proto("sub"))); err != nil {
-		return err
-	}
-	if subTooBig(w, h) {
-		return fmt.Errorf("the sub stream sends full resolution (%dx%d)", w, h)
-	}
-	// The analysis frame is always scaled to the size we expect – also if the camera later switches stream.
-	// select (not fps): the fps filter fills gaps in the timestamps with copies – thousands when Reolink jumps.
-	// Timestamps can also jump backwards: then the frame is selected as well (otherwise the filter starves until time catches up).
-	vf := fmt.Sprintf("select='isnan(prev_selected_t)+isnan(t)+lt(t\\,prev_selected_t)+gte(t-prev_selected_t\\,%.3f)',scale=%d:%d", 0.95/float64(r.cfg.Motion.FPS), w, h)
-	r.set(func(s *CamState) { s.Width, s.Height = w, h })
-	var args []string
-	if bcArgs != nil {
-		args = bcArgs
-	} else {
-		r.gate(ctx)
-		args = inputArgs(r.cam.urlFor("sub", r.proto("sub")))
-	}
-	// One decoding thread is plenty for a small picture at a few frames a second; the default (a thread per core and
-	// a picture buffer per thread) used about 10 MB more per camera for nothing.
-	args = append([]string{"-threads", "1", "-filter_threads", "1"}, args...)
-	args = append(args, r.segmentArgs("sub")...)
-	args = append(args, r.liveArgs("sub")...)
-	args = append(args, mseArgs()...)
-	args = append(args, "-map", "0:v:0", "-vf", vf, "-fps_mode", "passthrough",
-		"-pix_fmt", "yuv420p", "-f", "rawvideo", "pipe:1")
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	cmd.Env = ffmpegEnv
-	cmd.Stdin = stdin
-	ll := &lastLine{cam: r.cam}
-	cmd.Stderr = ll
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	mseDone, err := r.startWithMSE(cmd, "sub")
-	if err != nil {
-		return err
-	}
-	defer mseDone()
-	r.setProc("sub", cmd)
-	motionDet := newMotionDetector(w, h, r.cfg.Motion, func() (float64, float64) { return r.ev.settings.Get(r.cam.ID).motion(r.cfg.Motion) })
-	zoneMasks := func() *camMasks { return r.ev.settings.masks(r.cam.ID, motionDet.bw, motionDet.bh) }
-	motionDet.ignore = func() []bool {
-		if m := zoneMasks(); m != nil {
-			return m.ignore
-		}
-		return nil
-	}
-	frameSize := w * h * 3 / 2
-	// Two frame buffers in turn instead of a new one for every frame (5 a second per camera, ~460 KB each): the newest
-	// frame is only read under frameMu, events and AI copy what they keep, so the other buffer is free to be filled.
-	// Read straight from ffmpeg's pipe – a bufio.Reader in between only copied every frame once more.
-	bufs := [2][]byte{make([]byte, frameSize), make([]byte, frameSize)}
-
-	// Watchdog: no frames for 20 s → kill ffmpeg.
-	got := make(chan struct{}, 1)
-	done := make(chan struct{})
-	go func() {
-		check := time.NewTicker(90 * time.Second)
-		var lastSubSize int64 = -1
-		defer check.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-check.C:
-				// The recording must grow – otherwise ffmpeg has stalled (seen in practice: frames came, files stood still)
-				if sz := newestSize(r.segDir("sub")); sz == lastSubSize && sz != 0 {
-					log.Printf("%s/sub: recording has stalled – restarting", r.cam.ID)
-					cmd.Process.Kill()
-					return
-				} else {
-					lastSubSize = sz
-				}
-				// A finished sub segment above 15 MB means the camera sends the main stream on sub.
-				if sz := lastCompleteSize(r.segDir("sub")); sz > 15<<20 {
-					log.Printf("%s/sub: the camera sends the main stream on the sub stream (%d MB/min) – reconnecting", r.cam.ID, sz>>20)
-					cmd.Process.Kill()
-					return
-				}
-			case <-got:
-			case <-time.After(20 * time.Second):
-				log.Printf("%s/sub: no frames for 20 s – restarting", r.cam.ID)
-				cmd.Process.Kill()
-				return
-			}
-		}
-	}()
-	defer close(done)
-
-	first := true
-	for n := 0; ; n++ {
-		buf := bufs[n%2]
-		if _, err := io.ReadFull(out, buf); err != nil {
-			break
-		}
-		select {
-		case got <- struct{}{}:
-		default:
-		}
-		f := &Frame{W: w, H: h, YUV: buf, At: time.Now()}
-		moving := motionDet.Feed(buf[:w*h])
-		r.frameMu.Lock() // waits for a still image being made from the previous frame
-		r.last = f
-		r.frameMu.Unlock()
-		r.mu.Lock()
-		r.state.SubOK, r.state.SubErr, r.state.LastFrame = true, "", f.At
-		r.state.Motion = moving
-		if moving {
-			r.state.LastMotion = f.At
-		}
-		r.mu.Unlock()
-		if first {
-			log.Printf("%s: running (%dx%d)", r.cam.ID, w, h)
-			first = false
-		}
-		var zones []string // the zones with motion (only worked out while there is motion)
-		if moving {
-			if m := zoneMasks(); m != nil {
-				zones = m.motionZones(motionDet.Moved())
-			}
-		}
-		r.ev.Feed(r.cam, f, moving, zones)
-	}
-	werr := cmd.Wait()
-	if bcErr != nil {
-		if e := bcErr(); e != nil {
-			return e
+	for _, st := range p.Streams {
+		if st.Type == "video" && w == 0 {
+			w, h, codec = st.Width, st.Height, st.Codec
+		} else if st.Type == "audio" && audio == "" && sound && st.Packets != "" && st.Packets != "0" {
+			audio = st.Codec
 		}
 	}
-	return ll.err(werr)
-}
-
-// isOutputError: ffmpeg stopped because it could not write (drive pulled out or full) – the camera connection is fine,
-// so the connection method must not be switched. ffmpeg names the output "out#…"; the storage check handles the drive.
-// Only a drive error counts: "out#… Invalid argument" means a broken stream from the camera, where switching the method helps.
-func isOutputError(msg string) bool {
-	return strings.Contains(msg, "out#") && (strings.Contains(msg, "Input/output error") ||
-		strings.Contains(msg, "No space left on device") || strings.Contains(msg, "Read-only file system"))
+	if w == 0 {
+		return 0, 0, "", "", fmt.Errorf("no video in the sub stream")
+	}
+	return w, h, codec, audio, nil
 }

@@ -59,6 +59,9 @@ func minFreeFor(cfg *Config, root string) float64 {
 	if isNetwork(root) || (root == store.main && cfg.StorageMount != "") {
 		return max(5, total*0.01)
 	}
+	if cfg.Standalone { // a small disk (an SD card, a virtual machine's): 10 GB could be all of it
+		return max(min(10, total*0.25), total*0.10)
+	}
 	return max(10, total*0.10)
 }
 
@@ -219,3 +222,30 @@ func (s *Server) guardDisks(ctx context.Context) {
 		}
 	}
 }
+
+// removeEmpty deletes recordings without content: the file being written when a network drive disappears or the power goes
+// is left empty, and players can stop at it. Run at the start and when the drive is back.
+func (s *Server) removeEmpty() {
+	select {
+	case <-s.ctx.Done():
+		return
+	case <-time.After(emptyAge): // what is empty now and still being written is not by then
+	}
+	n := 0
+	for _, stream := range []string{"main", "sub"} {
+		for _, f := range recordings(store.main, stream) {
+			if f.size > 0 || time.Since(f.t) < emptyAge {
+				continue
+			}
+			// asked again: the size is also 0 when the drive did not answer
+			if fi, err := os.Lstat(f.p); err == nil && fi.Mode().IsRegular() && fi.Size() == 0 && os.Remove(f.p) == nil {
+				n++
+			}
+		}
+	}
+	if n > 0 {
+		log.Printf("Storage: %d empty recordings removed", n)
+	}
+}
+
+var emptyAge = 2 * time.Minute

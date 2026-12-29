@@ -1,10 +1,13 @@
 :root {
   --accent: #1E6B66; --accent-light: #5CC8BB; --accent-text: #D3F0EC; /* colour theme "Peacock" (the variable names are older) */
   --bg: #2B2B2B; --card: #363636; --panel: #333333; --line: #3E3E3E;
-  --text: #FFFFFF; --muted: #E0E0E0; --orange: #F59A3C; --orange-text: #F7B36B; --orange-bg: #7A5A33;
+  --text: #E1E1E1; --muted: #BDBDBD; /* the text is Home Assistant's own (primary-text-color, dark) */
+  --orange: #F59A3C; --orange-text: #F7B36B; --orange-bg: #7A5A33;
   --green: #2FA866; --green-dot: #3DBE6B; --red: #D63A2C; /* red: white text at least 4.5:1 */
   --green-strong: #258450; /* buttons with white text (4.7:1); --green stays for switches and dots */
   --field: #3A3A3A; --field-line: #4E4E4E;
+  --line-strong: #5A5A5A; --hint: #CFCFCF; --text-2: #CFCFCF; --ring-text: #C4C4C4; --link: #8FDDD3; --tile-bg: #3A3A3A;
+  --on-colour: #FFFFFF; /* text on red, green and grey fills: pure white there, as in Home Assistant */
   color-scheme: dark; /* the browser's own controls (drop-down lists, date pickers) are dark too */
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -24,7 +27,7 @@ svg { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; 
 .top h1 { margin: 0; font-size: 20px; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top .under { display: block; font-size: 13px; font-weight: 400; color: #D3F0EC; }
 .top .logo { width: 30px; height: 30px; flex-shrink: 0; }
-.iconBtn { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: none; border: 0; color: #fff; flex-shrink: 0; border-radius: 22px; }
+.iconBtn { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: none; border: 0; color: var(--text); flex-shrink: 0; border-radius: 22px; }
 .iconBtn svg { width: 24px; height: 24px; }
 .online { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; padding-right: 8px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green-dot); display: inline-block; flex-shrink: 0; }
@@ -32,20 +35,20 @@ svg { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; 
 .nav { background: var(--accent); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.25fr); padding: 4px 0 6px; flex-shrink: 0; }
 .nav button { position: relative; background: none; border: 0; color: var(--accent-text); font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 50px; }
 .nav button svg { width: 22px; height: 22px; }
-.nav button.selected { color: #fff; font-weight: 700; }
-.badge { position: absolute; top: 2px; left: 54%; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; border-radius: 9px; padding: 1px 6px; }
-.refresh { background: var(--green-strong); padding: 8px 12px; display: flex; align-items: center; gap: 10px; font-size: 14px; flex-shrink: 0; }
+.nav button.selected { color: var(--text); font-weight: 700; }
+.badge { position: absolute; top: 2px; left: 54%; background: var(--red); color: var(--on-colour); font-size: 11px; font-weight: 700; border-radius: 9px; padding: 1px 6px; }
+.refresh { background: var(--green-strong); padding: 8px 12px; display: flex; align-items: center; gap: 10px; font-size: 14px; flex-shrink: 0; color: var(--on-colour); }
 .refresh span { flex: 1; }
 .refresh button { background: #fff; color: #145c37; border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 700; min-height: 40px; }
 
 /* sections */
 .content { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.heading h2, h2.small { margin: 0; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .8px; color: #FFFFFF; }
-.heading .link { background: none; border: 0; color: #8FDDD3; font-size: 13px; padding: 8px 0; }
-.hint { font-size: 13px; line-height: 1.4; color: #F2F2F2; margin: 0; }
+.heading h2, h2.small { margin: 0; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .8px; color: var(--text); }
+.heading .link { background: none; border: 0; color: var(--link); font-size: 13px; padding: 8px 0; }
+.hint { font-size: 13px; line-height: 1.4; color: var(--hint); margin: 0; }
 /* the first line of a page/section that says what it is for: white and bold */
-.hint.lead { color: #FFFFFF; font-weight: 700; font-size: 14px; }
+.hint.lead { color: var(--text); font-weight: 700; font-size: 14px; }
 /* an instruction to act on (e.g. "Tap in the picture …"): stands out */
 .hint.do, .field small.hint.do { font-weight: 700; color: var(--accent-light); font-size: 14px; }
 /* on the turquoise login/welcome screen the instruction is light instead */
@@ -56,17 +59,18 @@ svg { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; 
 /* camera tiles */
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .grid.large { grid-template-columns: 1fr; gap: 10px; }
-.tile { position: relative; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: #3A3A3A; border: 0; padding: 0; color: #fff; text-align: left; }
+.tile { position: relative; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: var(--tile-bg); border: 0; padding: 0; color: var(--text); text-align: left; }
 .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.tile.tall img { object-fit: contain; background: #222; }
+.tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.tile.tall :is(img, video) { object-fit: contain; background: #222; }
 .tile .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; background: rgba(0,0,0,.6); font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-.tile .motionTag { font-size: 11px; font-weight: 700; background: var(--red); border-radius: 3px; padding: 1px 5px; }
-.tile .noSignal { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #E0E0E0; background: rgba(0,0,0,.55); }
+.tile .motionTag { font-size: 11px; font-weight: 700; background: var(--red); border-radius: 3px; padding: 1px 5px; color: var(--on-colour); }
+.tile .noSignal { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); background: rgba(0,0,0,.55); }
 
 /* events */
-.eventRow { display: flex; gap: 12px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; width: 100%; text-align: left; color: #fff; align-items: center; }
+.eventRow { display: flex; gap: 12px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; width: 100%; text-align: left; color: var(--text); align-items: center; }
 .eventRow.compact { background: var(--card); border: 0; border-radius: 6px; padding: 6px; gap: 10px; }
-.thumbnail { position: relative; width: 120px; height: 80px; flex-shrink: 0; border-radius: 4px; overflow: hidden; background: #3A3A3A; display: flex; align-items: center; justify-content: center; }
+.thumbnail { position: relative; width: 120px; height: 80px; flex-shrink: 0; border-radius: 4px; overflow: hidden; background: var(--tile-bg); display: flex; align-items: center; justify-content: center; }
 .eventRow.compact .thumbnail { width: 96px; height: 64px; }
 .imageFrame { position: relative; height: 100%; max-width: 100%; }
 .imageFrame img { width: 100%; height: 100%; display: block; }
@@ -83,16 +87,16 @@ svg { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; 
 .filters { padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); flex-shrink: 0; }
 .searchRow { display: flex; gap: 8px; }
 .searchRow .search { flex: 1; min-width: 0; }
-.camSelect { flex: 0 1 auto; max-width: 45%; min-height: 44px; background: var(--bg); color: #fff; border: 0; border-radius: 6px; padding: 0 10px; font-size: 15px; }
+.camSelect { flex: 0 1 auto; max-width: 45%; min-height: 44px; background: var(--bg); color: var(--text); border: 0; border-radius: 6px; padding: 0 10px; font-size: 15px; }
 .search { display: flex; align-items: center; gap: 8px; background: var(--bg); border-radius: 6px; padding: 0 10px; min-height: 44px; }
 .search svg { width: 18px; height: 18px; color: var(--muted); flex-shrink: 0; }
-.search input { flex: 1; background: transparent; border: 0; outline: none; color: #fff; font-size: 15px; min-width: 0; }
+.search input { flex: 1; background: transparent; border: 0; outline: none; color: var(--text); font-size: 15px; min-width: 0; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chip { min-height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid #5A5A5A; background: transparent; color: #fff; font-size: 13px; font-weight: 600; }
+.chip { min-height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font-size: 13px; font-weight: 600; }
 .chip.selected { background: var(--accent); border-color: var(--accent-light); }
 .tlChoices { justify-content: flex-end; }
-.chip.goLive { background: var(--red); border-color: var(--red); font-weight: 700; }
-.moreBtn { margin: 12px; min-height: 44px; border-radius: 6px; border: 1px solid #5A5A5A; background: none; color: #fff; font-weight: 600; }
+.chip.goLive { background: var(--red); border-color: var(--red); font-weight: 700; color: var(--on-colour); }
+.moreBtn { margin: 12px; min-height: 44px; border-radius: 6px; border: 1px solid var(--line-strong); background: none; color: var(--text); font-weight: 600; }
 
 /* player */
 .player { position: relative; background: #000; width: 100%; aspect-ratio: 4 / 3; max-height: 55vh; flex-shrink: 0; overflow: hidden; }
@@ -100,16 +104,16 @@ svg { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; 
 .player .overlay { position: absolute; inset: 0; pointer-events: none; }
 .player .poster { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
 .player .poster .imageFrame { height: 100%; }
-.player .msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; color: #E0E0E0; font-size: 14px; background: rgba(0,0,0,.4); }
+.player .msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; color: var(--muted); font-size: 14px; background: rgba(0,0,0,.4); }
 .player .clock { position: absolute; left: 10px; top: 10px; background: rgba(0,0,0,.6); font-size: 13px; padding: 3px 8px; border-radius: 4px; }
 .player .buttons { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 6px; }
-.small-btn { min-width: 44px; min-height: 34px; border-radius: 4px; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.small-btn { min-width: 44px; min-height: 34px; border-radius: 4px; border: 0; background: rgba(0,0,0,.6); color: var(--text); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .small-btn.selected { background: var(--accent); }
 .small-btn svg { width: 18px; height: 18px; }
 body.full .top, body.full .nav, body.full .refresh, body.full .under-player { display: none !important; }
 body.full .player { position: fixed; inset: 0; max-height: none; aspect-ratio: auto !important; width: 100% !important; height: 100% !important; z-index: 10; }
 .controls { display: flex; justify-content: space-around; align-items: center; padding: 6px 12px; background: var(--panel); }
-.controls button { width: 48px; height: 48px; background: none; border: 0; color: #fff; display: flex; align-items: center; justify-content: center; border-radius: 24px; }
+.controls button { width: 48px; height: 48px; background: none; border: 0; color: var(--text); display: flex; align-items: center; justify-content: center; border-radius: 24px; }
 .controls button svg { width: 26px; height: 26px; }
 .controls .play { width: 60px; height: 60px; border-radius: 30px; background: var(--accent); }
 .controls .filled svg { fill: currentColor; stroke: none; }
@@ -133,15 +137,17 @@ body.full .player { position: fixed; inset: 0; max-height: none; aspect-ratio: a
 .tl-bar.dragging .tlTime .timeBadge { background: var(--accent-light); }
 .tl-buttons { display: flex; gap: 8px; }
 .tl-buttons:not(:has(> :not([hidden]))) { display: none; } /* no empty row (the video keeps its size) */
-.btn { flex: 1; min-height: 44px; border-radius: 6px; border: 1px solid #5A5A5A; background: transparent; color: #fff; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.btn.red { background: var(--red); border-color: var(--red); font-weight: 700; }
-.btn.green { background: var(--green-strong); border-color: var(--green-strong); font-weight: 700; }
+.btn { flex: 1; min-height: 44px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.red { background: var(--red); border-color: var(--red); font-weight: 700; color: var(--on-colour); }
+.btn.green { background: var(--green-strong); border-color: var(--green-strong); font-weight: 700; color: var(--on-colour); }
+.btn.accent { background: var(--accent); border-color: var(--accent-light); color: var(--on-colour); font-size: 17px; font-weight: 700; min-height: 54px; }
 .btn.grey { background: var(--card); border-color: var(--card); }
+.link { background: transparent; border: 1px solid var(--line-strong); border-radius: 6px; min-height: 36px; padding: 0 12px; font-size: 14px; }
 .btn svg { width: 20px; height: 20px; }
-.list-row { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 10px; background: var(--card); border-radius: 6px; border: 0; color: #fff; font-size: 14px; width: 100%; }
+.list-row { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 10px; background: var(--card); border-radius: 6px; border: 0; color: var(--text); font-size: 14px; width: 100%; }
 .list-row .l { color: var(--orange-text); font-weight: 600; }
 .datePicker { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.liveBadge { background: var(--red); font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 4px; margin-right: 6px; }
+.liveBadge { background: var(--red); font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 4px; margin-right: 6px; color: var(--on-colour); }
 .timeBadge { background: var(--bg); font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 4px; margin-right: 6px; }
 .eventLabels { display: flex; gap: 8px; flex-wrap: wrap; }
 .eventLabel { background: #4A3A26; color: #FFD3A1; border-radius: 14px; padding: 5px 12px; font-size: 14px; font-weight: 600; }
@@ -151,24 +157,25 @@ body.full .player { position: fixed; inset: 0; max-height: none; aspect-ratio: a
 .logo-large svg { width: 64px; height: 64px; }
 .logo-large b { font-size: 20px; letter-spacing: 1px; }
 .rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.ring { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: #D6D6D6; }
+.rings.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ring { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: var(--ring-text); }
 .ring .r { width: 84px; height: 84px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-.ring .r span { width: 64px; height: 64px; border-radius: 50%; background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; color: #fff; }
+.ring .r span { width: 64px; height: 64px; border-radius: 50%; background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; color: var(--text); }
 .camRow { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; background: var(--card); border-radius: 6px; }
 .camRow b { flex: 1; font-size: 14px; }
 .camRow span { font-size: 13px; color: var(--muted); text-align: right; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .stats div { background: var(--card); border-radius: 6px; padding: 10px; font-size: 12px; color: var(--muted); }
-.stats b { display: block; font-size: 20px; color: #fff; }
+.stats b { display: block; font-size: 20px; color: var(--text); }
 .stats div:last-child:nth-child(odd) { grid-column: span 2; }
 
 /* settings */
 .panelBox { background: var(--card); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 14px; }
-.toggle { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 12px; background: var(--card); border: 0; border-radius: 6px; color: #fff; text-align: left; width: 100%; }
+.toggle { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 7px 12px; background: var(--card); border: 0; border-radius: 6px; color: var(--text); text-align: left; width: 100%; }
 .toggle .t { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .toggle .t b { font-size: 15px; }
 .toggle .t small { font-size: 12px; color: var(--muted); }
-.toggle .track { width: 46px; height: 26px; border-radius: 13px; background: #5A5A5A; position: relative; flex-shrink: 0; transition: background .15s; }
+.toggle .track { width: 46px; height: 26px; border-radius: 13px; background: var(--line-strong); position: relative; flex-shrink: 0; transition: background .15s; }
 .toggle .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
 .toggle[aria-checked="true"] .track { background: var(--green); }
 .toggle[aria-checked="true"] .track::after { left: 23px; }
@@ -178,7 +185,7 @@ body.full .player { position: fixed; inset: 0; max-height: none; aspect-ratio: a
 .slider input { width: 100%; accent-color: var(--orange); }
 .slider .e { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
 .obj { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.obj button { min-height: 40px; border-radius: 6px; border: 1px solid #5A5A5A; background: transparent; color: #fff; font-size: 13px; font-weight: 600; }
+.obj button { min-height: 40px; border-radius: 6px; border: 1px solid var(--line-strong); background: transparent; color: var(--text); font-size: 13px; font-weight: 600; }
 .obj button[aria-pressed="true"] { background: var(--orange-bg); border-color: var(--orange); }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
 .field input, input.inp { min-height: 48px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--field-line); font-size: 16px; color: var(--text); background: var(--field); }
@@ -201,18 +208,17 @@ body.full .player { position: fixed; inset: 0; max-height: none; aspect-ratio: a
 .logText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .logHead { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .logHead span { color: var(--muted); white-space: nowrap; }
-.logMsg { font-size: 13px; color: #E6E6E6; word-break: break-word; }
-
+.logMsg { font-size: 13px; color: var(--text-2); word-break: break-word; }
 
 /* zoom and fullscreen */
 .player { touch-action: none; }
 .player .zoom { position: absolute; inset: 0; transform-origin: 50% 50%; will-change: transform; }
-.full-back { display: none; position: absolute; top: 10px; left: 10px; width: 48px; height: 48px; border-radius: 24px; border: 0; background: rgba(0,0,0,.55); color: #fff; align-items: center; justify-content: center; z-index: 2; }
+.full-back { display: none; position: absolute; top: 10px; left: 10px; width: 48px; height: 48px; border-radius: 24px; border: 0; background: rgba(0,0,0,.55); color: var(--text); align-items: center; justify-content: center; z-index: 2; }
 .full-back svg { width: 26px; height: 26px; }
 body.full .full-back { display: flex; }
 body.full .player .clock { top: 10px; left: 68px; }
 
-.tile .motionTag.homeTag { background: #5A5A5A; }
+.tile .motionTag.homeTag { background: var(--line-strong); }
 
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .three .btn { font-size: 13px; gap: 6px; padding: 0 4px; }
@@ -232,7 +238,7 @@ body.full .player .clock { top: 10px; left: 68px; }
 }
 
 /* settings: menu and forms */
-.menuRow { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px; background: var(--card); border: 0; border-radius: 8px; color: #fff; text-align: left; width: 100%; }
+.menuRow { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 12px; background: var(--card); border: 0; border-radius: 8px; color: var(--text); text-align: left; width: 100%; }
 .menuRow .mi { position: relative; width: 40px; height: 40px; border-radius: 20px; background: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .menuRow .mi svg { width: 22px; height: 22px; }
 .menuRow .mt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -250,10 +256,18 @@ body.full .player .clock { top: 10px; left: 68px; }
 .menuRow:disabled { opacity: .5; }
 @media (max-width: 420px) { .nav button { font-size: 10px; letter-spacing: -0.3px; } .nav button.selected { font-weight: 600; } }
 @media (max-width: 345px) { .nav button { font-size: 9px; } }
-.orderBtn { flex: 0 0 52px; min-height: 40px; padding: 0; font-size: 20px; background: var(--field); border: 1px solid #555; }
-.orderBtn:disabled { opacity: .3; }
 /* arranging the cameras in the overview (hold a camera, then drag) */
 .tile { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+/* the Live page with large cameras (fit in app.js sets the columns, the rows and what each camera takes) */
+.grid.laid { grid-auto-flow: dense; }
+.grid.laid .tile { aspect-ratio: auto; width: 100%; height: 100%; }
+@media (max-width: 799px) { /* very small pictures: a red dot instead of the word */
+  .tile.small .motionTag { font-size: 0; width: 10px; height: 10px; padding: 0; border-radius: 50%; flex-shrink: 0; }
+  .tile.small .name { font-size: 11px; padding: 3px 6px; }
+}
+.layoutBtn { opacity: .65; }
+.layoutBtn[aria-pressed="true"] { opacity: 1; box-shadow: inset 0 0 0 2px var(--accent-light); border-radius: 8px; }
+.tile.target { outline: 3px solid var(--accent-light) !important; outline-offset: -3px !important; }
 .grid.arrange .tile { touch-action: none; outline: 2px dashed var(--accent-light); outline-offset: -2px; cursor: grab; }
 /* the picture never takes the touch: Android's WebView starts its own "drag image" on a long press */
 .tile img { pointer-events: none; -webkit-user-drag: none; user-drag: none; }
@@ -274,7 +288,7 @@ svg.zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-eve
 .eventItem { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); padding-right: 8px; }
 .eventItem > .eventRow { flex: 1; min-width: 0; border-bottom: 0; }
 .eventIcons { display: flex; gap: 4px; flex: none; }
-.evIcon { width: 42px; height: 42px; border-radius: 8px; border: 0; background: var(--card); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.evIcon { width: 42px; height: 42px; border-radius: 8px; border: 0; background: var(--card); color: var(--text); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .evIcon svg { width: 20px; height: 20px; }
 .evIcon.on { background: var(--orange-bg); color: var(--orange-text); }
 @media (max-width: 420px) { .evIcon { width: 36px; height: 36px; } .eventIcons { gap: 2px; } }
@@ -282,7 +296,7 @@ svg.zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-eve
 .speedCtl { display: flex; align-items: center; background: rgba(0,0,0,.6); border-radius: 4px; }
 .speedCtl .small-btn { min-width: 34px; background: none; font-size: 18px; }
 .speedCtl .small-btn:disabled { opacity: .3; }
-.speedCtl .speedVal { min-width: 34px; text-align: center; font-size: 13px; font-weight: 700; color: #fff; }
+.speedCtl .speedVal { min-width: 34px; text-align: center; font-size: 13px; font-weight: 700; color: var(--text); }
 /* full screen: the buttons (full screen, SD/HD, speed, zones) as a clear bar at the bottom centre – always visible. Only on a PC (mouse) – phones keep the buttons as they were */
 .player .buttons { z-index: 3; }
 @media (hover: hover) and (pointer: fine) {
@@ -342,7 +356,7 @@ svg.zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-eve
 .ptzInline { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; align-items: center; }
 .ptzInline .chipGroup { flex: none; }
 .ptzInline > .chip { flex: none; }
-.chipSelect { min-height: 34px; max-width: 60%; padding: 0 30px 0 14px; border-radius: 17px; border: 1px solid #5A5A5A; color: #fff; font-size: 13px; font-weight: 700;
+.chipSelect { min-height: 34px; max-width: 60%; padding: 0 30px 0 14px; border-radius: 17px; border: 1px solid var(--line-strong); color: var(--text); font-size: 13px; font-weight: 700;
   background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;
   -webkit-appearance: none; appearance: none; }
 .evSide > h2 { position: sticky; top: -12px; z-index: 2; background: var(--bg); margin: -12px -12px 0; padding: 12px 12px 8px; }
@@ -352,7 +366,7 @@ svg.zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-eve
 .ptzLayer { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 8px; align-items: flex-end; z-index: 3; }
 .ptzPad { display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); gap: 3px; }
 .ptzZoom { display: flex; flex-direction: column; gap: 6px; }
-.ptzBtn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.45); padding: 0; background: rgba(0,0,0,.55); color: #fff;
+.ptzBtn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.45); padding: 0; background: rgba(0,0,0,.55); color: var(--text);
   display: flex; align-items: center; justify-content: center; touch-action: none; -webkit-user-select: none; user-select: none; cursor: pointer; }
 .ptzBtn:active { background: rgba(30,107,102,.9); }
 .ptzBtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -415,25 +429,144 @@ svg.zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-eve
 .tlvCount:empty { display: none; }
 .dayCount { margin-left: 8px; font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; }
 .dayCount:not(:empty)::before { content: '· '; }
-.tlvDay span { background: var(--accent); color: #fff; border-radius: 12px; padding: 3px 12px; font-size: 12px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
+.tlvDay span { background: var(--accent); color: var(--text); border-radius: 12px; padding: 3px 12px; font-size: 12px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; }
 .tlvGap span { background: var(--bg); color: var(--muted); font-size: 12px; padding: 2px 8px; font-style: italic; }
 .tlvWrap .moreBtn { display: block; margin: 14px auto 0; padding: 0 18px; }
 @media (max-width: 420px) { .bulkBar { gap: 6px; padding: 8px 10px; } .bulkBar .btn { padding: 0 10px; font-size: 13px; min-height: 40px; gap: 6px; } .bulkBar .btn svg { width: 16px; height: 16px; } .bulkCount { flex: 1 1 auto; } }
 
-/* settings as cards (cardify in app.js): one column on a phone, two on a PC */
+/* settings as cards (tileMenu in app.js) */
 .setCard { display: flex; flex-direction: column; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .setCard > h2 { margin-top: 0 !important; }
 .setCard > .errorText:empty { display: none; }
 @media (min-width: 800px) {
-  .content.setGrid { display: block; columns: 2 420px; column-gap: 14px; max-width: 1240px; width: 100%; margin: 0 auto; padding: 16px; }
   .setCard { padding: 14px 16px; break-inside: avoid; margin-bottom: 14px; }
 }
 
-/* the other settings pages: their content is one card – centred and at most 760 px wide on a PC, full width on a phone
-   (General has its own cards; the zone drawing keeps the whole width) */
-#screen:is([data-screen="settings"], [data-screen^="set_"]):not([data-screen="set_general"], [data-screen="set_cam_zones"]) .page > .content {
+/* the settings pages: their content is one card – centred and at most 760 px wide on a PC, full width on a phone
+   (the pages with tiles have their own cards; the zone drawing keeps the whole width) */
+#screen[data-screen^="set_"]:not([data-screen="set_cam_zones"]) .page > .content:not(.tiled) {
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 12px; }
 @media (min-width: 800px) {
-  #screen:is([data-screen="settings"], [data-screen^="set_"]):not([data-screen="set_general"], [data-screen="set_cam_zones"]) .page > .content {
+  #screen[data-screen^="set_"]:not([data-screen="set_cam_zones"]) .page > .content:not(.tiled) {
     max-width: 760px; margin: 20px auto; padding: 18px 20px; width: calc(100% - 32px); }
 }
+
+/* Classic and rounded: the timeline, the player's controls and the filters as the other pages – dark behind, bars, fields and buttons light */
+:root:not([data-theme]) :is(.tl, .controls, .filters, .bulkBar) { background: var(--bg); }
+:root:not([data-theme]) :is(.tl-bar, .tl .chipSelect, .filters :is(.search, .camSelect), :is(.tl, .filters, .tlvLegend) .chip:not(.selected, .goLive)) { background-color: var(--card); }
+
+/* the settings page: small tiles, then a card for each camera. A phone: the camera is a row that unfolds to the card */
+.setTiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.setTiles .mp { display: none; }
+/* what comes from a camera (streamsUI in app.js) */
+.streams { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.streams h3 { margin: 0 0 4px; font-size: 14px; }
+.streams .line { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.streams .line span { color: var(--muted); }
+.streams .line b { font-weight: 600; text-align: right; }
+.aboutTop { display: flex; align-items: center; gap: 14px; }
+.aboutTop svg { width: 64px; height: 64px; display: block; }
+.aboutTop h2, .aboutTop p { margin: 0; }
+.aboutRow { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.aboutRow b { text-align: right; overflow-wrap: anywhere; }
+.aboutLinks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.aboutLinks a { text-align: center; text-decoration: none; }
+/* tileMenu: what belongs to the tile that is pressed comes below it – on a phone right below its row, on a PC below all tiles */
+.tileMenu { grid-auto-flow: dense; }
+.tileMenu .goes .mp { display: flex; }
+.tileMenu > .setCard { grid-column: 1 / -1; }
+.health { color: var(--green-dot); margin-right: 5px; }
+.health svg { width: 16px; height: 16px; vertical-align: -3px; stroke-width: 2.6; }
+.health.bad { color: var(--red-mark, #FF8378); }
+.setTiles .menuRow { gap: 10px; padding: 8px 10px; }
+.setTiles .menuRow .mt b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+.camCards { display: flex; flex-direction: column; gap: 8px; }
+.camCard { background: var(--card); border-radius: 8px; overflow: hidden; }
+.camHead { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 0; background: none; color: var(--text); text-align: left; }
+.camPic { position: relative; flex: none; width: 88px; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: var(--tile-bg); color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.camPic svg { width: 26px; height: 26px; }
+.camPic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.camHead .mt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.camHead .mt b { font-size: 16px; }
+.camHead .mt small { font-size: 13px; color: var(--muted); }
+.camHead .mp { padding-right: 4px; }
+.camHead .mp svg { width: 20px; height: 20px; display: block; }
+.camShort { display: none; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
+.camShort button { min-height: 76px; padding: 8px 4px; border: 0; border-radius: 0; background: var(--card); color: var(--text); font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; }
+.camShort .ci svg { width: 22px; height: 22px; display: block; }
+.camShort b { color: var(--link); max-width: 100%; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.camShort .off, .camShort .off b { color: var(--muted); }
+.addCam { min-height: 60px; border: 2px dashed var(--line-strong); border-radius: 8px; background: none; color: var(--text); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.addCam svg { width: 20px; height: 20px; }
+.camsHead { align-items: center; }
+.camHead:focus-visible, .camShort button:focus-visible { outline: 2px solid var(--accent-light); outline-offset: -2px; }
+/* the open camera: a large picture with the name on it (white text on dark in every theme) */
+.camCard.open .camShort { display: grid; }
+.camCard.open .camHead { padding: 0; display: block; }
+.camCard.open .camPic { width: 100%; aspect-ratio: 16 / 9; border-radius: 0; }
+.camCard.open .camHead .mt { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 44px 7px 12px; gap: 1px; background: rgba(0, 0, 0, .66); }
+.camCard.open .camHead :is(.mt b, .mt small, .mp) { color: #fff; }
+.camCard.open .camHead .mp { position: absolute; right: 8px; bottom: 14px; transform: rotate(90deg); }
+@media (min-width: 800px) {
+  #screen[data-screen="settings"] .content, .content.tiled { max-width: 1240px; width: 100%; margin: 0 auto; padding: 18px; }
+  .setTiles { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .tileMenu { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tileMenu > .setCard { order: 1; width: 100%; max-width: 760px; margin: 6px 0 0; }
+  .camCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+  .addCam { min-height: 120px; }
+  .camHead, .camShort button, .menuRow, .addCam { cursor: pointer; }
+  .camCard .camShort { display: grid; }
+  .camCard .camHead { padding: 0; display: block; }
+  .camCard .camPic { width: 100%; aspect-ratio: 16 / 9; border-radius: 0; }
+  .camCard .camHead .mt { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 12px 7px; gap: 1px; background: rgba(0, 0, 0, .66); }
+  .camCard .camHead :is(.mt b, .mt small) { color: #fff; }
+  .camCard .camHead .mp { display: none; }
+}
+.addCam.small { min-height: 40px; padding: 0 16px; border-width: 1px; font-size: 14px; }
+
+[data-tone="round"] :is(.camCard, .addCam) { border-radius: 18px; }
+[data-tone="round"] .camCard { box-shadow: var(--edge); }
+[data-tone="round"] .camCard:not(.open) .camPic { border-radius: 12px; }
+@media (min-width: 800px) { [data-tone="round"] .camCard .camPic { border-radius: 0 !important; } }
+
+/* ===================================================================================================================
+   Classic – rounded (<html data-tone="round">): Classic's colours and layout with rounded shapes. Only corners, edges and shadows may be set here: nothing that moves or resizes anything (demo/plads.py checks it).
+   =================================================================================================================== */
+[data-tone="round"] { --edge: inset 0 1px 0 rgba(255, 255, 255, .09), 0 4px 14px rgba(0, 0, 0, .22); }
+[data-tone="round"] :is(.tile, .eventRow.compact, .tlvCard, .menuRow, .toggle, .list-row, .camRow, .stats div, .setCard, .panelBox) { box-shadow: var(--edge); }
+[data-tone="round"] :is(.tile, .tlvCard, .menuRow, .stats div) { border-radius: 18px; }
+[data-tone="round"] :is(.eventRow.compact, .toggle, .panelBox, .zonePic) { border-radius: 16px; }
+[data-tone="round"] :is(.list-row, .camRow, .select, .field input, input.inp) { border-radius: 14px; }
+[data-tone="round"] :is(.thumbnail, .tl-bar) { border-radius: 12px; }
+[data-tone="round"] :is(.setCard, #screen[data-screen^="set_"]:not([data-screen="set_cam_zones"]) .page > .content:not(.tiled)) { border-radius: 22px; }
+[data-tone="round"] .tlvCard .eventRow.compact { box-shadow: none; }
+/* the rows of the event list become cards inside the space they already have */
+[data-tone="round"] .eventItem:not(:has(.compact)) { position: relative; z-index: 0; border-bottom-color: transparent; }
+[data-tone="round"] .eventItem:not(:has(.compact))::before { content: ''; position: absolute; inset: 3px 6px; z-index: -1; border-radius: 16px; background: var(--card); box-shadow: var(--edge); }
+[data-tone="round"] .eventItem.picked:not(:has(.compact)) { background: none; }
+[data-tone="round"] .eventItem:not(:has(.compact)) .evIcon:not(.on) { background: rgba(255, 255, 255, .08); } /* visible on the card */
+[data-tone="round"] .eventItem.picked:not(:has(.compact))::before { background: linear-gradient(rgba(92, 200, 187, .14), rgba(92, 200, 187, .14)) var(--card); }
+[data-tone="round"] :is(.btn, .moreBtn, .obj button, .search, .camSelect, .small-btn, .speedCtl, .refresh button, .evIcon, .tlvCard .eventIcons, .tile .motionTag,
+  .player .clock, .liveBadge, .timeBadge, .tlvTime span) { border-radius: 999px; }
+[data-tone="round"] .box { border-radius: 6px; }
+[data-tone="round"] .box span { border-radius: 4px; }
+@media (hover: hover) and (pointer: fine) { [data-tone="round"] body.full .player .buttons { border-radius: 999px; } }
+
+/* the overview: the latest events below the cameras, on a PC beside them, so the cameras can be larger */
+.overview > .latest { margin-top: 6px; }
+@media (min-width: 1300px) { /* narrower, only one camera would fit beside them */
+  .content.overview { display: grid; grid-template: auto 1fr / minmax(0, 1fr) 380px; column-gap: 16px; }
+  .content.overview > .grid { grid-area: 2 / 1; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); align-content: start; margin-right: 0; }
+  .content.overview > .heading { align-self: center; }
+  .content.overview > .latest { grid-area: 1 / 2; margin-top: 0; }
+  .content.overview > .latest + div { grid-area: 2 / 2; }
+}
+
+/* the steps of the first start */
+.steps { list-style: none; display: flex; margin: 4px 0 16px; padding: 0; }
+.steps li { flex: 1; min-width: 0; position: relative; text-align: center; font-size: 12px; font-weight: 700; color: var(--hint); }
+.steps li span { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin: 0 auto 6px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--panel); color: var(--text); font-size: 14px; }
+.steps li + li::before { content: ''; position: absolute; top: 14px; left: calc(-50% + 15px); right: calc(50% + 15px); height: 2px; background: var(--line-strong); }
+.steps .now { color: var(--text); }
+.steps .now span { border-color: var(--accent-light); }
+.steps .done span { background: var(--accent); border-color: var(--accent); color: var(--text); }

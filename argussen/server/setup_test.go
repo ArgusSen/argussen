@@ -12,6 +12,7 @@ func TestFirstSetup(t *testing.T) {
 	h := s.routes()
 	do := func(method, body, remote, xff string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "/api/setup", strings.NewReader(body))
+		r.Host = "192.168.1.10:8080"
 		r.RemoteAddr = remote
 		r.Header.Set("Content-Type", "application/json")
 		if xff != "" {

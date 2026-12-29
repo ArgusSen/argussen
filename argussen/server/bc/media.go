@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"time"
 )
@@ -37,6 +36,9 @@ type Stats struct {
 	// OnAlarm, if set, asks the camera for its alarm events on the same connection and gets their states
 	// (alarm.go) – e.g. a doorbell press without an extra login on the camera
 	OnAlarm func(states []string)
+	// OnAudio, if set, gets the camera's sound: one AAC frame with its ADTS header, valid only during the call.
+	// Not set = the sound is skipped as before (ADPCM from old models is always skipped).
+	OnAudio func(adts []byte)
 }
 
 var streamIDs = map[string]byte{"mainStream": 0, "subStream": 1, "externStream": 4}
@@ -262,12 +264,10 @@ func parsePacket(b []byte, st *Stats) (n int, f *Frame, done bool, err error) {
 		if len(b) < total {
 			return 0, nil, false, nil
 		}
-		return pad8(total), nil, true, nil // audio is not used
+		if a := b[8:total]; st != nil && st.OnAudio != nil && bytes.Equal(mg, magicAAC) && len(a) > 7 && a[0] == 0xff && a[1]&0xf0 == 0xf0 {
+			st.OnAudio(a)
+		}
+		return pad8(total), nil, true, nil
 	}
 	return 0, nil, false, fmt.Errorf("unknown packet %q", mg)
-}
-
-// WriteAnnexB writes the frames to w (e.g. ffmpeg's stdin). Stops at the first write error.
-func WriteAnnexB(w io.Writer) func(Frame) {
-	return func(f Frame) { w.Write(f.Data) }
 }

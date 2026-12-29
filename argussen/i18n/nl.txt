@@ -69,7 +69,7 @@
 68|Afspelen
 69|De opname is niet meer bewaard
 70|De gebeurtenis en de opname eromheen worden niet verwijderd.
-71|Bescherming verwijderd – wordt zoals gewoonlijk na 30 dagen verwijderd.
+71|Bescherming verwijderd – wordt zoals gewoonlijk verwijderd zodra het verloopt.
 72|Video downloaden
 73|Downloaden … het bestand komt in Downloads (zie de melding).
 74|Kon het downloaden niet starten.
@@ -80,7 +80,7 @@
 79|Status
 80|actief
 81|De opslag (netwerkschijf of USB-schijf) is niet beschikbaar – de opname is gepauzeerd.
-82|De NAS reageert niet – er wordt opgenomen op de lokale schijf ({gb} GB vrij). De opnames worden naar de NAS verplaatst zodra die terug is.
+82|De opslag reageert niet – er wordt opgenomen op de lokale schijf ({gb} GB vrij). De opnames worden verplaatst zodra die terug is.
 83|Opslag
 84|Thuis
 85|Afwezig
@@ -106,11 +106,9 @@
 105|Instellingen
 106|Gebruikers
 107|Gebruikers aanmaken, cameratoegang, wachtwoorden
-108|Camera's, beweging en AI toevoegen en wijzigen
 109|Waar de opnames worden opgeslagen
 110|Algemeen
-111|Weergave, mijn account, app-versie
-112|Alles wat ArgusSen heeft gedaan
+111|Weergave, mijn account, over ArgusSen
 113|Opslaan en ArgusSen herstarten
 114|Netwerkschijf {n}
 115|in gebruik
@@ -131,7 +129,7 @@
 130|Kaders in live tonen
 131|Tekent AI-detecties over de livevideo
 132|De twee nieuwe wachtwoorden komen niet overeen
-133|Wachtwoord gewijzigd. Andere telefoons zijn uitgelogd.
+133|Wachtwoord gewijzigd. Andere apparaten zijn uitgelogd.
 134|Huidig wachtwoord
 135|Nieuw wachtwoord (minstens 8 tekens)
 136|Nieuw wachtwoord herhalen
@@ -140,7 +138,7 @@
 139|Je bent ingelogd via Home Assistant.
 140|Wachtwoord wijzigen
 141|Uitloggen
-142|App
+142|Over
 143|Versie
 144|Zoeken naar update
 145|Gebruiker toevoegen
@@ -148,12 +146,11 @@
 147|Alle camera's
 148|Geen camera's
 149|Ook camera's die later worden toegevoegd
-150|Nieuwe gebruiker
 151|Ongewijzigd
 152|Gebruikersnaam
 153|Wachtwoord (minstens 8 tekens)
 154|Nieuw wachtwoord (leeg = ongewijzigd)
-155|De telefoons van de gebruiker worden uitgelogd als het wachtwoord verandert
+155|De apparaten van de gebruiker worden uitgelogd als het wachtwoord verandert
 156|Dit ben jij – je eigen beheerdersrechten kunnen niet worden verwijderd.
 157|Beheerder
 158|Kan camera's, gebruikers en instellingen wijzigen
@@ -172,18 +169,14 @@
 171|Opgeslagen.
 172|Camera
 173|De camera bestaat niet
-174|1 · Verbinding
-175|2 · Wie mag kijken en werking
 176|Actief
 177|mag uit staan
 178|alleen wie alles ziet
-179|3 · Home Assistant
-180|4 · Beweging en AI
 181|Gevoeligheid {n}
 182|geen gebeurtenissen
 183|De camera draait niet
 184|Camera {name} verwijderen?
-185|De opnames blijven staan tot ze verlopen (14/30 dagen).
+185|De opnames blijven staan tot ze verlopen (zie Opslag).
 186|Camera verwijderen
 187|Nieuwe camera
 188|Verbinding
@@ -320,8 +313,8 @@
 319|Opnamen bewaren
 320|Nieuwe Home Assistant-gebruikers zien alle camera's
 321|ONVIF moet in de camera zijn ingeschakeld, vaak onder Netwerk of Integratie.
-322|Alleen nodig om in te loggen vanuit de ArgusSen-telefoonapp – in Home Assistant is de gebruiker al aangemeld.
-323|Alleen camera's met kabel kunnen 24/7 opnemen – camera's op batterij worden niet ondersteund.
+322|Alleen nodig om buiten Home Assistant in te loggen (bijv. de integratie op een andere Home Assistant) – in Home Assistant is de gebruiker al aangemeld.
+323|Camera's op batterij kunnen niet 24/7 opnemen en worden niet ondersteund. Camera's met een voeding werken, ook via wifi.
 324|Anders zien ze geen camera's tot je er hier enkele kiest. Home Assistant-beheerders zien altijd alles.
 325|RTSP moet in de camera zijn ingeschakeld (vaak poort 554).
 326|Doorzocht: {nets}. Staan je camera's op een ander netwerk (bijvoorbeeld een apart cameranetwerk/VLAN), vul het hier in – Home Assistant moet het kunnen bereiken:
@@ -346,7 +339,7 @@
 345|Welkom bij ArgusSen. Maak de eerste beheerder aan – die kan camera's en gebruikers toevoegen en alle instellingen wijzigen.
 346|Herhaal het wachtwoord
 347|De opnamemap
-348|De opnamen worden opgeslagen in de map die aan /recordings is gekoppeld (docker-compose.yml) – bijvoorbeeld een NAS-share die op de machine is aangekoppeld.
+348|De opnamen worden in deze map opgeslagen. Die wordt buiten ArgusSen gewijzigd: in docker-compose.yml (/recordings) of in /etc/argussen.env – bijvoorbeeld naar een NAS-share die op de machine is gekoppeld.
 349|Geen limiet
 350|ArgusSen gebruikt {used} van {max}.
 351|ArgusSen gebruikt {used}.
@@ -354,16 +347,11 @@
 353|Limiet in GB
 354|Leeg = geen limiet. Nemen de opnamen meer ruimte in, dan worden de oudste eerst verwijderd – nooit die rond beschermde gebeurtenissen.
 355|ArgusSen gebruikt
-356|Volgorde wijzigen
-357|Verplaats de camera's omhoog of omlaag en druk op Opslaan.
-358|Omhoog
-359|Omlaag
 360|Klaar
 361|Sleep de camera's op hun plaats
 362|Bewerken
 363|Zone
 364|Zones
-365|5 · Zones
 366|Geen zones
 367|{z} zones, {i} genegeerde gebieden
 368|Voeg hieronder een zone of een te negeren gebied toe. Zones geven gebeurtenissen hun naam (bijv. "Persoon · Oprit"); genegeerde gebieden blijven buiten beweging en AI.
@@ -449,11 +437,6 @@ s65|een zonenaam mag hoogstens 30 tekens zijn
 401|Muis: scroll op de video om te zoomen · scroll op de balk om 1 minuut te springen
 402|Muis: scroll op de video om te zoomen · scroll op de balk om 10 seconden te springen
 403|Tik om te openen · ingedrukt houden om te verplaatsen
-404|Volgorde van de camera's
-405|Je gebruikt je eigen volgorde van de camera's.
-406|Standaardvolgorde gebruiken
-407|Houd een camera in het overzicht ingedrukt en sleep hem om de camera's in je eigen volgorde te zetten (alleen voor jou).
-408|Dit is de standaardvolgorde – voor iedereen die de camera's niet in het eigen overzicht heeft verplaatst.
 409|Klik om te openen · ingedrukt houden om te verplaatsen
 410|Gekleurd = opgenomen · oranje = gebeurtenis · klik op de balk om te spoelen
 411|Oranje = de gebeurtenis · {f} s ervoor en {e} s erna zijn inbegrepen · klik om te spoelen
@@ -480,8 +463,6 @@ s67|geef de positie een naam (hoogstens 30 tekens)
 s68|de camera kan niet draaien
 s69|onbekend PTZ-commando
 430|Pakket
-431|AI-model voor de nacht
-432|Een groter model voor infraroodbeelden: vindt meer personen in het donker, maar gebruikt veel meer CPU zolang er beweging is. Uit = het dagmodel wordt dag en nacht gebruikt.
 433|Meten hoeveel ruimte ArgusSen gebruikt …
 434|Gekleurd = opgenomen · oranje = gebeurtenis · klik of sleep op de lijn om te spoelen
 435|Gekleurd = opgenomen · oranje = gebeurtenis · tik of sleep op de lijn om te spoelen
@@ -496,3 +477,82 @@ s70|ArgusSen is alleen voor beheerders – een beheerder kan toegang geven onder
 443|Uit: ze zien in de zijbalk alleen "ArgusSen is alleen voor beheerders".
 444|Home Assistant-gebruikers die geen beheerder zijn toegang geven tot ArgusSen?
 445|Lokale schijf {n}
+446|Thema
+447|Klassiek
+456|Geluid
+457|De microfoon van de camera in opnamen en live. Standaard uit – de microfoon moet ook in de camera aan staan.
+458|Geluid opnemen is in veel landen wettelijk beperkt: gesprekken tussen anderen heimelijk opnemen is bijvoorbeeld in Denemarken strafbaar, en sommige landen vereisen toestemming van iedereen die wordt opgenomen. Vertel iedereen die te horen is erover (bijvoorbeeld met een bord) en controleer de regels waar je woont.
+459|Geluid neemt ongeveer 0,7 GB meer opslag per dag in voor elke stream die wordt bewaard (SD en HD).
+460|Geluid inschakelen voor deze camera?
+461|Geluid aan
+462|Geluid uit
+463|geluid
+464|met geluid
+465|geluid aan, maar de camera stuurt geen
+466|Meer detail
+467|Vindt mensen verder weg – ongeveer drie keer zoveel CPU zolang er iets beweegt
+468|Beheerder
+469|Controleer waar de opnames worden opgeslagen en hoe lang ze worden bewaard – de standaard is prima om mee te beginnen.
+470|Volgende: vind je camera's
+471|Kies een camera, typ de gebruikersnaam en het wachtwoord en test de verbinding. Als het werkt, maak je de camera aan – dan zie je hem live. Ga terug om de volgende toe te voegen.
+472|Doorzocht: {nets}. Staan je camera's op een ander netwerk (bijvoorbeeld een apart cameranetwerk/VLAN), vul het hier in – ArgusSen moet het kunnen bereiken:
+473|Klassiek – afgerond
+474|{p} % gebruikt
+475|Aan
+476|Uit
+477|Alles
+478|Werkt zonder fouten
+479|Gebeurtenissen, instellingen en aanmeldingen kunnen niet worden opgeslagen – de schijf met de database van ArgusSen is waarschijnlijk vol.
+480|Database
+481|De AI draait op de grafische chip: {name}
+482|De AI zou de grafische chip gebruiken, maar draait op de processor: {why}
+483|AI op de grafische chip
+484|Een grafische chip van Intel (5e generatie of nieuwer) doet het werk van de AI, en de processor wordt bijna helemaal ontlast. De eerste keer wordt 170–230 MB gedownload; op de schijf is het tot 600 MB.
+485|De grafische chip wordt klaargemaakt – dit kan enkele minuten duren. Tot dan draait de AI op de processor.
+486|Er is geen grafische chip van Intel gevonden die ArgusSen kan gebruiken. In Docker, een container of een virtuele machine moet eerst toegang tot de chip worden gegeven – zie de handleiding.
+487|Geen AI – gebeurtenissen komen van beweging
+488|Ingebouwde AI
+489|Mijn eigen AI-server
+490|Adres van de AI-server
+491|Blue Onyx, CodeProject.AI of een andere server met dezelfde API, bijv. http://192.168.1.10:32168
+492|Vindt personen, auto's, bestelwagens en fietsen. De eerste keer wordt het model gedownload (27 MB).
+493|De AI start …
+494|De AI draait
+497|Weergave
+498|Camerabeelden
+499|Toegang voor de gebruikers
+500|Locatie
+501|Codec
+502|Resolutie
+503|Beelden per seconde (gemeten)
+504|Ontvangen bitrate
+505|Online sinds
+506|Vandaag opgenomen
+507|Opgehaald via
+508|Volledige resolutie (HD)
+509|Lage resolutie (SD)
+510|de camera stuurt geen
+511|meten …
+513|De Live-pagina als video
+514|Uit = elke 1,5–3 seconden een stilstaand beeld, dat minder data gebruikt
+515|Allemaal even groot
+516|1 groot
+517|2 grote
+518|4 grote
+519|Vasthouden om te verplaatsen
+520|Een gratis open-source videorecorder voor je eigen camera's.
+521|De app op deze telefoon
+522|Licentie
+524|Nieuw
+525|Documentatie
+526|Een probleem melden
+527|Broncode
+528|Licenties van meegeleverde software
+529|Een onafhankelijk project, niet verbonden aan Reolink of Home Assistant.
+s71|de eerste beheerder kan alleen worden aangemaakt op de eigen pagina van ArgusSen, geopend met het IP-adres of de lokale naam van de server
+s72|geen beeld gedurende 20 s
+s73|kan niet opnemen: de schijf antwoordt niet
+s74|de camera heeft een nieuw adres – vul het wachtwoord opnieuw in
+s75|onverwachte fout
+s76|het adres moet eruitzien als http://192.168.1.10:32168
+s77|geen antwoord van GitHub

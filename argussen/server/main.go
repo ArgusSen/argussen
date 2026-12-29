@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 	"time"
 )
@@ -25,6 +26,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("configuration: %v", err)
 	}
+	debug.SetGCPercent(50) // the video in memory is thrown away all the time: a smaller heap for next to no CPU
 	loadPrivate(*cfgPath)
 	if cfg.Timezone != "" {
 		if l, err := time.LoadLocation(cfg.Timezone); err == nil {
@@ -42,8 +44,15 @@ func main() {
 	} else if fi, err := os.Stat(cfg.Storage); err != nil || !fi.IsDir() {
 		log.Fatalf("storage %s does not exist (is the NAS mounted?)", cfg.Storage)
 	}
-	os.MkdirAll(cfg.Data, 0o750)
-	db, err := openDB(filepath.Join(cfg.Data, "argus.db"))
+	os.MkdirAll(cfg.Data, 0o700)
+	if os.Geteuid() == 0 { // the passwords of cameras and MQTT: the programs that run as nobody (pictures.go) may not read them
+		os.Chmod(cfg.Data, 0o700)
+	}
+	dbPath, open := filepath.Join(cfg.Data, "argus.db"), openCheckedDB
+	if flag.Arg(0) != "" { // a command beside the running server
+		open = openDB
+	}
+	db, err := open(dbPath)
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
@@ -74,6 +83,9 @@ func main() {
 		log.Fatalf("database: %v", err)
 	}
 	settings.adoptRetention() // before the first cleanup
+	if err := settings.applyAI(); err != nil {
+		log.Printf("ERROR: the choice of AI cannot be passed on: %v", err)
+	}
 	ev := newEventManager(cfg, db, settings)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -98,6 +110,9 @@ func main() {
 		srv.startCam(c)
 	}
 	go srv.watchStorage()
+	go srv.removeEmpty()
+	go srv.keepDBCopy(ctx, dbPath)
+	go srv.watchSelf(ctx, func() { os.Exit(1) })
 	go runRetention(ctx, cfg, ev)
 	go srv.measureUsage(ctx)
 	go srv.measureMinuteSizes(ctx)
@@ -117,7 +132,8 @@ func main() {
 	go srv.watchForStream()
 	go srv.announceIntegration()
 
-	hs := &http.Server{Addr: cfg.Listen, Handler: srv.routes(), ReadHeaderTimeout: 10 * time.Second}
+	hs := &http.Server{Addr: cfg.Listen, Handler: srv.routes(), ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10} // bodies: cors in http.go
 	go func() {
 		if err := hs.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("http: %v", err)
@@ -134,12 +150,15 @@ func main() {
 			}
 		}
 	}()
+	if code := os.Getenv("ARGUSSEN_FAULT"); code != "" { // models.sh
+		log.Printf("ERROR: ArgusSen stopped by itself (code %s) and was started again", code)
+	}
 	log.Printf("ArgusSen %s started: %d cameras, storage %s, web %s", version, len(srv.ids), cfg.Storage, cfg.Listen)
 	<-ctx.Done()
 	log.Printf("stopping …")
 	sh, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	hs.Shutdown(sh)
-	time.Sleep(2 * time.Second) // let ffmpeg finish its segments
+	srv.stopCams() // the recordings are written to the end
 	db.Close()
 }

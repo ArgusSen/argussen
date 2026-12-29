@@ -69,7 +69,7 @@
 68|Abspielen
 69|Die Aufnahme ist nicht mehr gespeichert
 70|Das Ereignis und die Aufnahme drumherum werden nicht gelöscht.
-71|Schutz entfernt – wird wie üblich nach 30 Tagen gelöscht.
+71|Schutz entfernt – wird wie üblich nach Ablauf gelöscht.
 72|Video herunterladen
 73|Wird heruntergeladen … die Datei landet in Downloads (siehe Benachrichtigung).
 74|Der Download konnte nicht gestartet werden.
@@ -80,7 +80,7 @@
 79|Status
 80|läuft seit
 81|Der Speicher (Netzlaufwerk oder USB-Laufwerk) ist nicht verfügbar – die Aufnahme ist pausiert.
-82|Das NAS antwortet nicht – es wird auf die lokale Festplatte aufgenommen ({gb} GB frei). Die Aufnahmen werden auf das NAS verschoben, sobald es wieder da ist.
+82|Der Speicher antwortet nicht – es wird auf die lokale Festplatte aufgenommen ({gb} GB frei). Die Aufnahmen werden verschoben, sobald er wieder da ist.
 83|Speicher
 84|Zu Hause
 85|Abwesend
@@ -106,11 +106,9 @@
 105|Einstellungen
 106|Benutzer
 107|Benutzer anlegen, Kamerazugriff, Passwörter
-108|Kameras, Bewegung und KI hinzufügen und bearbeiten
 109|Wo die Aufnahmen gespeichert werden
 110|Allgemein
-111|Anzeige, mein Konto, App-Version
-112|Alles, was ArgusSen getan hat
+111|Anzeige, mein Konto, über ArgusSen
 113|Speichern und ArgusSen neu starten
 114|Netzlaufwerk {n}
 115|in Verwendung
@@ -131,7 +129,7 @@
 130|Rahmen im Live-Bild anzeigen
 131|Zeichnet KI-Treffer über das Live-Video
 132|Die beiden neuen Passwörter stimmen nicht überein
-133|Passwort geändert. Andere Telefone wurden abgemeldet.
+133|Passwort geändert. Andere Geräte wurden abgemeldet.
 134|Aktuelles Passwort
 135|Neues Passwort (mindestens 8 Zeichen)
 136|Neues Passwort wiederholen
@@ -140,7 +138,7 @@
 139|Du bist über Home Assistant angemeldet.
 140|Passwort ändern
 141|Abmelden
-142|App
+142|Über
 143|Version
 144|Nach Update suchen
 145|Benutzer hinzufügen
@@ -148,12 +146,11 @@
 147|Alle Kameras
 148|Keine Kameras
 149|Auch später hinzugefügte Kameras
-150|Neuer Benutzer
 151|Unverändert
 152|Benutzername
 153|Passwort (mindestens 8 Zeichen)
 154|Neues Passwort (leer = unverändert)
-155|Die Telefone des Benutzers werden abgemeldet, wenn das Passwort geändert wird
+155|Die Geräte des Benutzers werden abgemeldet, wenn das Passwort geändert wird
 156|Das bist du – deine eigenen Admin-Rechte können nicht entfernt werden.
 157|Admin
 158|Kann Kameras, Benutzer und Einstellungen bearbeiten
@@ -172,18 +169,14 @@
 171|Gespeichert.
 172|Kamera
 173|Die Kamera existiert nicht
-174|1 · Verbindung
-175|2 · Wer darf sehen und Betrieb
 176|Aktiv
 177|darf ausgeschaltet sein
 178|nur wer alle sieht
-179|3 · Home Assistant
-180|4 · Bewegung und KI
 181|Empfindlichkeit {n}
 182|keine Ereignisse
 183|Die Kamera läuft nicht
 184|Kamera {name} löschen?
-185|Die Aufnahmen bleiben erhalten, bis sie ablaufen (14/30 Tage).
+185|Die Aufnahmen bleiben erhalten, bis sie ablaufen (siehe Speicher).
 186|Kamera löschen
 187|Neue Kamera
 188|Verbindung
@@ -320,8 +313,8 @@
 319|Aufnahmen behalten
 320|Neue Home-Assistant-Benutzer sehen alle Kameras
 321|ONVIF muss in der Kamera eingeschaltet sein, oft unter Netzwerk oder Integration.
-322|Nur nötig, um sich in der ArgusSen-Handy-App anzumelden – in Home Assistant ist der Benutzer schon angemeldet.
-323|Nur Kameras mit Kabel können 24/7 aufnehmen – Akkukameras werden nicht unterstützt.
+322|Nur nötig, um sich außerhalb von Home Assistant anzumelden (z. B. die Integration auf einem anderen Home Assistant) – in Home Assistant ist der Benutzer schon angemeldet.
+323|Akkukameras können nicht 24/7 aufnehmen und werden nicht unterstützt. Kameras mit Netzteil funktionieren, auch über WLAN.
 324|Sonst sehen sie keine Kameras, bis du hier welche auswählst. Home-Assistant-Administratoren sehen immer alle.
 325|RTSP muss in der Kamera eingeschaltet sein (oft Port 554).
 326|Durchsucht: {nets}. Sind deine Kameras in einem anderen Netzwerk (z. B. einem eigenen Kameranetz/VLAN), gib es hier ein – Home Assistant muss es erreichen können:
@@ -346,7 +339,7 @@
 345|Willkommen bei ArgusSen. Legen Sie den ersten Administrator an – er kann Kameras und Benutzer hinzufügen und alle Einstellungen ändern.
 346|Passwort wiederholen
 347|Der Aufnahmeordner
-348|Die Aufnahmen werden in dem Ordner gespeichert, der mit /recordings verbunden ist (docker-compose.yml) – zum Beispiel eine auf dem Rechner eingebundene NAS-Freigabe.
+348|Die Aufnahmen werden in diesem Ordner gespeichert. Er wird außerhalb von ArgusSen geändert: in docker-compose.yml (/recordings) oder in /etc/argussen.env – zum Beispiel auf eine eingebundene NAS-Freigabe.
 349|Keine Grenze
 350|ArgusSen belegt {used} von {max}.
 351|ArgusSen belegt {used}.
@@ -354,16 +347,11 @@
 353|Grenze in GB
 354|Leer = keine Grenze. Belegen die Aufnahmen mehr, werden die ältesten zuerst gelöscht – nie die um geschützte Ereignisse.
 355|ArgusSen belegt
-356|Reihenfolge ändern
-357|Verschieben Sie die Kameras nach oben oder unten und drücken Sie Speichern.
-358|Nach oben
-359|Nach unten
 360|Fertig
 361|Kameras an ihren Platz ziehen
 362|Bearbeiten
 363|Zone
 364|Zonen
-365|5 · Zonen
 366|Keine Zonen
 367|{z} Zonen, {i} ignorierte Bereiche
 368|Fügen Sie unten eine Zone oder einen zu ignorierenden Bereich hinzu. Zonen geben Ereignissen ihren Namen (z. B. "Person · Einfahrt"); ignorierte Bereiche bleiben bei Bewegung und KI außen vor.
@@ -449,11 +437,6 @@ s65|ein Zonenname darf höchstens 30 Zeichen haben
 401|Maus: auf dem Video scrollen zum Zoomen · auf der Leiste scrollen springt 1 Minute
 402|Maus: auf dem Video scrollen zum Zoomen · auf der Leiste scrollen springt 10 Sekunden
 403|Tippen zum Öffnen · gedrückt halten zum Verschieben
-404|Reihenfolge der Kameras
-405|Du verwendest deine eigene Reihenfolge der Kameras.
-406|Standardreihenfolge verwenden
-407|Halte eine Kamera in der Übersicht gedrückt und ziehe sie, um die Kameras in deine eigene Reihenfolge zu bringen (nur für dich).
-408|Dies ist die Standardreihenfolge – für alle, die die Kameras nicht in ihrer eigenen Übersicht verschoben haben.
 409|Klicken zum Öffnen · gedrückt halten zum Verschieben
 410|Farbig = aufgezeichnet · orange = Ereignis · auf die Leiste klicken zum Spulen
 411|Orange = das Ereignis · {f} s davor und {e} s danach sind dabei · klicken zum Spulen
@@ -480,8 +463,6 @@ s67|gib der Position einen Namen (höchstens 30 Zeichen)
 s68|die Kamera kann nicht schwenken
 s69|unbekannter PTZ-Befehl
 430|Paket
-431|KI-Modell für die Nacht
-432|Ein größeres Modell für Infrarotbilder: findet mehr Personen im Dunkeln, braucht aber bei Bewegung viel mehr CPU. Aus = das Tagesmodell wird Tag und Nacht verwendet.
 433|Messe, wie viel Platz ArgusSen belegt …
 434|Farbig = aufgezeichnet · orange = Ereignis · auf die Linie klicken oder ziehen, um zu spulen
 435|Farbig = aufgezeichnet · orange = Ereignis · auf die Linie tippen oder ziehen, um zu spulen
@@ -496,3 +477,82 @@ s70|ArgusSen ist nur für Administratoren – ein Administrator kann unter Einst
 443|Aus: sie sehen in der Seitenleiste nur "ArgusSen ist nur für Administratoren".
 444|Home-Assistant-Benutzern, die keine Administratoren sind, Zugriff auf ArgusSen geben?
 445|Lokale Festplatte {n}
+446|Design
+447|Klassisch
+456|Ton
+457|Das Mikrofon der Kamera in Aufnahmen und Live-Ansicht. Standardmäßig aus – das Mikrofon muss auch in der Kamera eingeschaltet sein.
+458|Tonaufnahmen sind in vielen Ländern gesetzlich eingeschränkt: Gespräche anderer heimlich aufzunehmen ist z. B. in Dänemark strafbar, und manche Länder verlangen die Zustimmung aller, die aufgenommen werden. Sag allen Bescheid, die zu hören sind (z. B. mit einem Schild), und prüfe die Regeln dort, wo du wohnst.
+459|Ton belegt etwa 0,7 GB mehr Speicher pro Tag für jeden gespeicherten Stream (SD und HD).
+460|Ton für diese Kamera einschalten?
+461|Ton einschalten
+462|Ton ausschalten
+463|Ton
+464|mit Ton
+465|Ton an, aber die Kamera sendet keinen
+466|Mehr Details
+467|Findet weiter entfernte Personen – etwa dreimal so viel CPU, solange sich etwas bewegt
+468|Administrator
+469|Prüfe, wo die Aufnahmen gespeichert und wie lange sie behalten werden – die Vorgabe ist für den Anfang in Ordnung.
+470|Weiter: Kameras finden
+471|Wähle eine Kamera, gib Benutzername und Passwort ein und drücke „Verbindung testen“. Wenn es klappt, lege sie an – dann siehst du sie live. Gehe zurück, um die nächste hinzuzufügen.
+472|Durchsucht: {nets}. Sind deine Kameras in einem anderen Netzwerk (z. B. einem eigenen Kameranetz/VLAN), gib es hier ein – ArgusSen muss es erreichen können:
+473|Klassisch – abgerundet
+474|{p} % belegt
+475|Ein
+476|Aus
+477|Alles
+478|Läuft ohne Fehler
+479|Ereignisse, Einstellungen und Anmeldungen können nicht gespeichert werden – der Datenträger mit der Datenbank von ArgusSen ist wahrscheinlich voll.
+480|Datenbank
+481|Die KI läuft auf dem Grafikchip: {name}
+482|Die KI sollte den Grafikchip verwenden, läuft aber auf dem Prozessor: {why}
+483|KI auf dem Grafikchip
+484|Ein Intel-Grafikchip (5. Generation oder neuer) übernimmt die Arbeit der KI, der Prozessor wird fast ganz entlastet. Beim ersten Mal werden 170–230 MB heruntergeladen; auf dem Datenträger sind es bis zu 600 MB.
+485|Der Grafikchip wird vorbereitet – das kann einige Minuten dauern. Bis dahin läuft die KI auf dem Prozessor.
+486|Es wurde kein Intel-Grafikchip gefunden, den ArgusSen verwenden kann. In Docker, einem Container oder einer virtuellen Maschine muss erst der Zugriff auf den Chip gegeben werden – siehe Anleitung.
+487|Keine KI – Ereignisse entstehen durch Bewegung
+488|Eingebaute KI
+489|Mein eigener KI-Server
+490|Adresse des KI-Servers
+491|Blue Onyx, CodeProject.AI oder ein anderer Server mit derselben API, z. B. http://192.168.1.10:32168
+492|Findet Personen, Autos, Transporter und Fahrräder. Beim ersten Mal wird das Modell heruntergeladen (27 MB).
+493|Die KI startet …
+494|Die KI läuft
+497|Anzeige
+498|Kamerabilder
+499|Zugriff für dessen Benutzer
+500|Speicherort
+501|Codec
+502|Auflösung
+503|Bilder pro Sekunde (gemessen)
+504|Empfangene Bitrate
+505|Online seit
+506|Heute aufgezeichnet
+507|Abgerufen über
+508|Volle Auflösung (HD)
+509|Niedrige Auflösung (SD)
+510|die Kamera sendet keinen
+511|wird gemessen …
+513|Die Live-Seite als Video
+514|Aus = alle 1,5–3 Sekunden ein Standbild, das weniger Daten verbraucht
+515|Alle gleich groß
+516|1 großes
+517|2 große
+518|4 große
+519|Halten zum Verschieben
+520|Ein kostenloser Open-Source-Videorekorder für deine eigenen Kameras.
+521|Die App auf diesem Telefon
+522|Lizenz
+524|Neuigkeiten
+525|Dokumentation
+526|Problem melden
+527|Quellcode
+528|Lizenzen der enthaltenen Software
+529|Ein unabhängiges Projekt, nicht mit Reolink oder Home Assistant verbunden.
+s71|der erste Administrator kann nur auf der eigenen Seite von ArgusSen angelegt werden, geöffnet mit der IP-Adresse oder dem lokalen Namen des Servers
+s72|kein Bild seit 20 s
+s73|Aufnahme nicht möglich: das Laufwerk antwortet nicht
+s74|Die Kamera hat eine neue Adresse – gib ihr Passwort erneut ein
+s75|unerwarteter Fehler
+s76|die Adresse muss wie http://192.168.1.10:32168 aussehen
+s77|keine Antwort von GitHub

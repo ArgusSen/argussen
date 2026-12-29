@@ -22,6 +22,7 @@ import (
 
 func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/cameras", s.admin(s.listCams))
+	mux.HandleFunc("GET /api/admin/cameras/{id}/streams", s.admin(s.camStreams))
 	mux.HandleFunc("POST /api/admin/cameras", s.admin(s.createCam))
 	mux.HandleFunc("PUT /api/admin/cameras/{id}", s.admin(s.updateCam))
 	mux.HandleFunc("PUT /api/admin/cameras/order", s.admin(s.orderCams))
@@ -42,10 +43,10 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/retention", s.admin(s.getRetention))
 	mux.HandleFunc("PUT /api/admin/retention", s.admin(s.putRetention))
 	mux.HandleFunc("PUT /api/admin/storage/limit", s.admin(s.putStorageLimit))
-	mux.HandleFunc("GET /api/admin/ha", s.admin(s.getHAOptions))
-	mux.HandleFunc("PUT /api/admin/ha", s.admin(s.putHAOptions))
 	mux.HandleFunc("GET /api/admin/ai", s.admin(s.getAIOptions))
 	mux.HandleFunc("PUT /api/admin/ai", s.admin(s.putAIOptions))
+	mux.HandleFunc("GET /api/admin/ha", s.admin(s.getHAOptions))
+	mux.HandleFunc("PUT /api/admin/ha", s.admin(s.putHAOptions))
 }
 
 func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {
@@ -73,6 +74,7 @@ type camOut struct {
 	SubPath     string   `json:"sub_path"`
 	Enabled     bool     `json:"enabled"`
 	Optional    bool     `json:"optional"`
+	Audio       bool     `json:"audio"`
 	HAName      string   `json:"ha_name"`
 	HAArea      string   `json:"ha_area"`
 	User        string   `json:"user"`
@@ -104,6 +106,7 @@ type camIn struct {
 	SubPath   string   `json:"sub_path"`
 	Enabled   *bool    `json:"enabled"`
 	Optional  bool     `json:"optional"`
+	Audio     *bool    `json:"audio"` // left out = unchanged (older apps do not send it)
 	HAName    string   `json:"ha_name"`
 	HAArea    string   `json:"ha_area"`
 	User      string   `json:"user"`
@@ -157,7 +160,7 @@ func (s *Server) camToOut(c *Camera) camOut {
 	}
 	o := camOut{ID: c.ID, Name: c.Name, Host: c.Host, Port: c.Port, BCPort: c.bcPort(), Protos: strings.Join(c.protos("main"), ","),
 		Kind: kind, OnvifPort: c.OnvifPort, MainPath: c.Main, SubPath: c.Sub,
-		Enabled: c.Enabled, Optional: c.Optional, HAName: c.HAName, HAArea: c.HAArea, User: c.user, HasPassword: c.pass != "",
+		Enabled: c.Enabled, Optional: c.Optional, Audio: c.Audio, HAName: c.HAName, HAArea: c.HAArea, User: c.user, HasPassword: c.pass != "",
 		Users: []string{}}
 	o.DayNight, o.DayNightModes = dnState(c.ID)
 	o.IR, o.IRModes = irState(c.ID)
@@ -198,7 +201,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 
 // applyCam puts the fields from the app onto a camera. Empty password = unchanged.
 func applyCam(c *Camera, in camIn) error {
-	in.Name, in.Host = strings.TrimSpace(in.Name), strings.TrimSpace(in.Host)
+	in.Name, in.Host = strings.TrimSpace(oneLine(in.Name)), strings.TrimSpace(in.Host)
 	if in.Name == "" || in.Host == "" {
 		return errors.New("name and address must be filled in")
 	}
@@ -251,7 +254,10 @@ func applyCam(c *Camera, in camIn) error {
 	if in.Enabled != nil {
 		c.Enabled = *in.Enabled
 	}
-	c.Optional, c.HAName, c.HAArea = in.Optional, strings.TrimSpace(in.HAName), strings.TrimSpace(in.HAArea)
+	if in.Audio != nil {
+		c.Audio = *in.Audio
+	}
+	c.Optional, c.HAName, c.HAArea = in.Optional, strings.TrimSpace(oneLine(in.HAName)), strings.TrimSpace(oneLine(in.HAArea))
 	if u := strings.TrimSpace(in.User); u != "" {
 		c.user = u
 	}
@@ -359,6 +365,9 @@ func (s *Server) createCam(w http.ResponseWriter, r *http.Request) {
 	s.startCam(c)
 	s.haRefresh("")
 	log.Printf("Camera %s (%s, %s) created by %s", c.ID, c.Name, c.Host, userOf(r).Name)
+	if c.Audio {
+		logSound(c.ID, true, userOf(r).Name)
+	}
 	writeJSON(w, s.camToOut(c))
 }
 
@@ -376,6 +385,11 @@ func (s *Server) updateCam(w http.ResponseWriter, r *http.Request) {
 	c := *old // copy – the running camera uses the old one until it is restarted
 	if err := applyCam(&c, in); err != nil {
 		jsonErr(w, 400, err.Error())
+		return
+	}
+	// the saved password is only used against the camera's own address (as in the test) – never sent to a new one
+	if in.Pass == "" && c.pass != "" && c.Host != old.Host {
+		jsonErr(w, 400, "the camera has a new address – fill in its password again")
 		return
 	}
 	if _, err := resolveOnvif(r.Context(), &c, false); err != nil {
@@ -396,7 +410,7 @@ func (s *Server) updateCam(w http.ResponseWriter, r *http.Request) {
 	// restart only if something that affects the connection has changed
 	connChanged := old.Host != c.Host || old.Port != c.Port || old.BCPort != c.BCPort || old.MainProto != c.MainProto ||
 		old.Kind != c.Kind || old.Main != c.Main || old.Sub != c.Sub ||
-		old.user != c.user || old.pass != c.pass || old.Enabled != c.Enabled
+		old.user != c.user || old.pass != c.pass || old.Enabled != c.Enabled || old.Audio != c.Audio
 	if connChanged || s.runner(id) == nil {
 		s.stopCam(id)
 		s.startCam(&c)
@@ -407,6 +421,9 @@ func (s *Server) updateCam(w http.ResponseWriter, r *http.Request) {
 	}
 	s.haRefresh("")
 	log.Printf("Camera %s changed by %s", id, userOf(r).Name)
+	if old.Audio != c.Audio {
+		logSound(id, c.Audio, userOf(r).Name)
+	}
 	writeJSON(w, s.camToOut(&c))
 }
 
@@ -592,7 +609,7 @@ func (s *Server) testGeneric(w http.ResponseWriter, r *http.Request, c *Camera) 
 	var warn []string
 	for _, stream := range []string{"main", "sub"} {
 		t0 := time.Now()
-		wd, ht, codec, err := probeStream(ctx, c.urlFor(stream, "rtsp"))
+		wd, ht, codec, _, err := probeStream(ctx, c.urlFor(stream, "rtsp"), false)
 		rr := res{Proto: stream, OK: err == nil, Ms: time.Since(t0).Milliseconds()}
 		if err != nil {
 			rr.Error = "no picture – check the address, username and password"
@@ -623,7 +640,7 @@ func snapshotVia(ctx context.Context, c *Camera, proto string) ([]byte, string, 
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	jpgArgs := []string{"-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2", "-c:v", "mjpeg", "-q:v", "5", "pipe:1"}
-	var cmd *exec.Cmd
+	var args []string
 	var stdin []byte
 	size := ""
 	if proto == "bc" {
@@ -645,15 +662,17 @@ func snapshotVia(ctx context.Context, c *Camera, proto string) ([]byte, string, 
 		}
 		size = fmt.Sprintf("%dx%d", st.Width, st.Height)
 		stdin = key
-		cmd = exec.CommandContext(ctx, "ffmpeg", append([]string{"-nostdin", "-v", "error", "-f", "h264", "-i", "pipe:0"}, jpgArgs...)...)
-		cmd.Stdin = bytes.NewReader(stdin)
+		args = append([]string{"-v", "error", "-f", "h264", "-i", "pipe:0"}, jpgArgs...)
 	} else {
-		args := inputArgs(c.urlFor("sub", proto))
-		cmd = exec.CommandContext(ctx, "ffmpeg", append(args, jpgArgs...)...)
+		args = append(inputArgs(c.urlFor("sub", proto)), jpgArgs...)
 	}
-	var out, errb bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	if err := cmd.Run(); err != nil || out.Len() == 0 {
+	var errb bytes.Buffer
+	out, err := outputWithoutRights(func() *exec.Cmd {
+		cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+		cmd.Stdin, cmd.Stderr = bytes.NewReader(stdin), &errb
+		return cmd
+	})
+	if err != nil || len(out) == 0 {
 		m := strings.TrimSpace(errb.String())
 		m = hidePass(m, c.pass)
 		if i := strings.LastIndex(m, "\n"); i >= 0 {
@@ -667,7 +686,7 @@ func snapshotVia(ctx context.Context, c *Camera, proto string) ([]byte, string, 
 		}
 		return nil, "", errors.New(m)
 	}
-	return out.Bytes(), size, nil
+	return out, size, nil
 }
 
 // ---------- users ----------
@@ -731,31 +750,6 @@ func (s *Server) putHAOptions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.haOptionsOut())
 }
 
-// GET/PUT /api/admin/ai {night_available, night}: switch the night model on/off (only when one is configured).
-func (s *Server) aiOptionsOut() map[string]bool {
-	return map[string]bool{"night_available": s.cfg.AINight != "", "night": s.ev.settings.NightAI()}
-}
-
-func (s *Server) getAIOptions(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.aiOptionsOut()) }
-
-func (s *Server) putAIOptions(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Night *bool `json:"night"`
-	}
-	if !readJSON(w, r, &in) {
-		return
-	}
-	if in.Night != nil {
-		s.ev.settings.SetKV("ai_night", map[bool]string{true: "on", false: "off"}[*in.Night])
-		if *in.Night {
-			log.Printf("the night model was switched on")
-		} else {
-			log.Printf("the night model was switched off")
-		}
-	}
-	writeJSON(w, s.aiOptionsOut())
-}
-
 type userIn struct {
 	Name     string    `json:"name"`
 	Password string    `json:"password"`
@@ -784,7 +778,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	in.Name = strings.TrimSpace(in.Name)
+	in.Name = strings.TrimSpace(oneLine(in.Name))
 	if in.Name == "" || strings.ContainsAny(in.Name, " :/") {
 		jsonErr(w, 400, "the username must not be empty or contain spaces")
 		return
@@ -938,4 +932,13 @@ func (s *Server) logoutUser(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("User %s logged out on all devices by %s", u.Name, userOf(r).Name)
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// logSound: who switched a camera's sound on or off – recording sound is a legal matter.
+func logSound(id string, on bool, by string) {
+	if on {
+		log.Printf("Camera %s: sound switched on by %s", id, by)
+	} else {
+		log.Printf("Camera %s: sound switched off by %s", id, by)
+	}
 }

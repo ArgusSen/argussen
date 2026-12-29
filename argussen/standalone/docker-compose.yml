@@ -1,0 +1,23 @@
+# ArgusSen as a standalone server. Start with:  docker compose up -d   – then open http://<this machine>:8080
+# and create the first administrator (only possible from the local network).
+services:
+  argussen:
+    image: ghcr.io/argussen/argussen-server:latest
+    container_name: argussen
+    restart: unless-stopped
+    # host network: needed to search the network for cameras (ONVIF discovery uses multicast)
+    network_mode: host
+    environment:
+      TZ: Europe/London            # your time zone
+      ARGUSSEN_AI: builtin         # builtin | external | none
+      # ARGUSSEN_AI_URL: http://192.168.1.10:32168   # for ARGUSSEN_AI=external
+      ARGUSSEN_PORT: "8080"
+      ARGUSSEN_LANGUAGE: en        # en, da, de, fr, sv, nb, nl
+      # ARGUSSEN_WEB_EVERYWHERE: "true"          # also show the web version through a reverse proxy/tunnel
+      # ARGUSSEN_TRUSTED_PROXIES: 192.168.1.5    # your reverse proxy
+    volumes:
+      - ./data:/data               # database, settings, AI model – back this up
+      - ./recordings:/recordings   # the recordings – e.g. a NAS share mounted on this machine
+    # The AI can run on an Intel graphics chip (Settings → General in ArgusSen): remove the # in front of these two lines
+    # devices:
+    #   - /dev/dri:/dev/dri

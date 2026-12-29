@@ -4,34 +4,18 @@
 const NATIVE = window.ArgusApp || null;
 // Default server for the phone app: set by standard.js, which only exists in the Android build (not in the shared code).
 const STD_SERVER = window.ARGUS_STD_SERVER || '';
-const LABELS = ['Person', 'Car', 'Van', 'Bicycle', 'Package', 'Doorbell', 'Motion'];   // filter values (in lower case = the event's label)
+const LABELS = ['Person', 'Car', 'Van', 'Bicycle', 'Doorbell', 'Motion'];   // filter values (in lower case = the event's label)
 const LABEL_TEXT = { Van: 'Van/truck' };   // shown names that differ from the value (the AI cannot tell a van from a truck)
 const labelText = (n) => tr(LABEL_TEXT[n] || n);
 const DAY_MS = 86400000;
 
-// ---------- storage ----------
-function load(k, std) { try { const v = localStorage.getItem('argus.' + k); return v === null ? std : JSON.parse(v); } catch (e) { return std; } }
+// (load, LANG_NAMES, langCode and LANG are in start.js, which loads before this)
 function save(k, v) { try { localStorage.setItem('argus.' + k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
 
-// ---------- language ----------
-// The texts in the code are English and used as keys; the translations are in i18n.js (window.TRANSLATIONS).
-// ArgusSen has one language (set by an administrator under Settings → General; "Automatic" there = Home Assistant's
-// language). Each device can choose its own; "auto" on the device = ArgusSen's language (remembered as serverLanguage),
-// or the phone's/browser's language before the server has answered.
-const LANG_NAMES = { auto: 'Automatic', da: 'Dansk', en: 'English', de: 'Deutsch', fr: 'Français', sv: 'Svenska', nb: 'Norsk', nl: 'Nederlands' };
-function langCode(v) {
-  if (v && v !== 'auto' && LANG_NAMES[v]) return v;
-  const sv = load('serverLanguage', '');
-  if (sv && sv !== 'auto' && LANG_NAMES[sv]) return sv;
-  const k = ((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase().slice(0, 2);
-  if (k === 'no' || k === 'nn') return 'nb';
-  return k !== 'au' && LANG_NAMES[k] ? k : 'en';
-}
-const LANG = langCode(load('language', 'auto'));
 const LOC = { da: 'da-DK', en: 'en-GB', de: 'de-DE', fr: 'fr-FR', sv: 'sv-SE', nb: 'nb-NO', nl: 'nl-NL' }[LANG];
 document.documentElement.lang = LANG;
 function tr(s, v) {
-  const o = (window.TRANSLATIONS && TRANSLATIONS[LANG] && TRANSLATIONS[LANG][s]) || s;
+  const o = (window.TRANSLATIONS && TRANSLATIONS[s]) || s;
   return v ? o.replace(/\{(\w+)\}/g, (_, k) => (v[k] === undefined ? '' : v[k])) : o;
 }
 const labelName = (l) => labelText(cap(l));   // AI object (person, car …) in the selected language
@@ -43,12 +27,21 @@ const S = {
   server: WEB ? location.origin + location.pathname.replace(/\/[^/]*$/, '') : load('server', STD_SERVER),
   token: load('token', ''),
   user: load('user', null),
-  opt: Object.assign({ boxes: true, liveBoxes: true, mobileSD: true, timeAxis: true }, load('opt', {})),
+  opt: Object.assign({ boxes: true, liveBoxes: true, mobileSD: true, timeAxis: true, liveVideo: true, theme: 'classic' }, load('opt', {})),
   seen: load('seen', 0),          // highest event id the user has seen
   lastCam: load('lastCam', ''),
   cams: [],                       // from /api/cams
   events: [],                     // latest events
 };
+// the theme (per device): Classic, or the same with rounded shapes (app.css [data-tone="round"])
+const THEMES = [['classic', 'Classic'], ['round', 'Classic – rounded']];
+const themeNow = () => THEMES.find(([v]) => v === S.opt.theme) || THEMES[0]; // three modern themes were removed again before 1.3.0
+function applyTheme() {
+  const d = document.documentElement.dataset;
+  if (themeNow()[0] === 'round') d.tone = 'round'; else delete d.tone;
+  if (window.ArgusApp && ArgusApp.setBarColors) ArgusApp.setBarColors('#1E6B66', '#1E6B66', false); // Android's status and navigation bar
+}
+applyTheme();
 
 // ---------- helpers ----------
 const $ = (sel, root) => (root || document).querySelector(sel);
@@ -68,7 +61,6 @@ function el(tag, attrs, ...items) {
 const ICON = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   eye: '<svg viewBox="0 0 128 128"><path d="M54.50,15.00 Q64.00,5.58 73.50,15.00 Q64.00,24.42 54.50,15.00 Z" fill="#FFFFFF" stroke="none"/><path d="M60.01,15.00 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M89.15,29.35 Q98.65,19.93 108.15,29.35 Q98.65,38.78 89.15,29.35 Z" fill="#FFFFFF" stroke="none"/><path d="M94.66,29.35 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M103.50,64.00 Q113.00,54.58 122.50,64.00 Q113.00,73.42 103.50,64.00 Z" fill="#FFFFFF" stroke="none"/><path d="M109.01,64.00 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M89.15,98.65 Q98.65,89.22 108.15,98.65 Q98.65,108.07 89.15,98.65 Z" fill="#FFFFFF" stroke="none"/><path d="M94.66,98.65 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M54.50,113.00 Q64.00,103.58 73.50,113.00 Q64.00,122.42 54.50,113.00 Z" fill="#FFFFFF" stroke="none"/><path d="M60.01,113.00 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M19.85,98.65 Q29.35,89.22 38.85,98.65 Q29.35,108.07 19.85,98.65 Z" fill="#FFFFFF" stroke="none"/><path d="M25.36,98.65 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M5.50,64.00 Q15.00,54.58 24.50,64.00 Q15.00,73.42 5.50,64.00 Z" fill="#FFFFFF" stroke="none"/><path d="M11.01,64.00 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M19.85,29.35 Q29.35,19.93 38.85,29.35 Q29.35,38.78 19.85,29.35 Z" fill="#FFFFFF" stroke="none"/><path d="M25.36,29.35 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M30.50,64.00 a33.50,33.50 0 1,0 67.00,0 a33.50,33.50 0 1,0 -67.00,0 Z" fill="#0D3634" stroke="none"/><path d="M64,64 L93.62,73.16 A31,31 0 0,1 69.28,94.55 Z" fill="#A8EDE4" stroke="#0D3634" stroke-width="1.6"/><path d="M64,64 L70.87,94.23 A31,31 0 0,1 40.19,83.85 Z" fill="#5CC8BB" stroke="#0D3634" stroke-width="1.6"/><path d="M64,64 L41.26,85.07 A31,31 0 0,1 34.90,53.30 Z" fill="#A8EDE4" stroke="#0D3634" stroke-width="1.6"/><path d="M64,64 L34.38,54.84 A31,31 0 0,1 58.72,33.45 Z" fill="#5CC8BB" stroke="#0D3634" stroke-width="1.6"/><path d="M64,64 L57.13,33.77 A31,31 0 0,1 87.81,44.15 Z" fill="#A8EDE4" stroke="#0D3634" stroke-width="1.6"/><path d="M64,64 L86.74,42.93 A31,31 0 0,1 93.10,74.70 Z" fill="#5CC8BB" stroke="#0D3634" stroke-width="1.6"/><path d="M52.84,64.00 a11.16,11.16 0 1,0 22.32,0 a11.16,11.16 0 1,0 -22.32,0 Z" fill="#0D3634" stroke="none"/><path d="M57.30,64.00 a6.70,6.70 0 1,0 13.39,0 a6.70,6.70 0 1,0 -13.39,0 Z" fill="#0B1514" stroke="none"/><path d="M64.56,60.65 a2.79,2.79 0 1,0 5.58,0 a2.79,2.79 0 1,0 -5.58,0 Z" fill="#FFFFFF" stroke="none"/></svg>',
-  eyeColour: '<svg viewBox="0 0 128 128"><path d="M54.50,15.00 Q64.00,5.58 73.50,15.00 Q64.00,24.42 54.50,15.00 Z" fill="#FFFFFF" stroke="none"/><path d="M60.01,15.00 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M89.15,29.35 Q98.65,19.93 108.15,29.35 Q98.65,38.78 89.15,29.35 Z" fill="#FFFFFF" stroke="none"/><path d="M94.66,29.35 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M103.50,64.00 Q113.00,54.58 122.50,64.00 Q113.00,73.42 103.50,64.00 Z" fill="#FFFFFF" stroke="none"/><path d="M109.01,64.00 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M89.15,98.65 Q98.65,89.22 108.15,98.65 Q98.65,108.07 89.15,98.65 Z" fill="#FFFFFF" stroke="none"/><path d="M94.66,98.65 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M54.50,113.00 Q64.00,103.58 73.50,113.00 Q64.00,122.42 54.50,113.00 Z" fill="#FFFFFF" stroke="none"/><path d="M60.01,113.00 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M19.85,98.65 Q29.35,89.22 38.85,98.65 Q29.35,108.07 19.85,98.65 Z" fill="#FFFFFF" stroke="none"/><path d="M25.36,98.65 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M5.50,64.00 Q15.00,54.58 24.50,64.00 Q15.00,73.42 5.50,64.00 Z" fill="#FFFFFF" stroke="none"/><path d="M11.01,64.00 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M19.85,29.35 Q29.35,19.93 38.85,29.35 Q29.35,38.78 19.85,29.35 Z" fill="#FFFFFF" stroke="none"/><path d="M25.36,29.35 a3.99,3.99 0 1,0 7.98,0 a3.99,3.99 0 1,0 -7.98,0 Z" fill="#0D3634" stroke="none"/><path d="M30.50,64.00 a33.50,33.50 0 1,0 67.00,0 a33.50,33.50 0 1,0 -67.00,0 Z" fill="#0D3634" stroke="none"/><path d="M64,64 L93.62,73.16 A31,31 0 0,1 69.28,94.55 Z" fill="#A8EDE4" stroke="#0D3634" stroke-width="1.6"/><path d="M64,64 L70.87,94.23 A31,31 0 0,1 40.19,83.85 Z" fill="#5CC8BB" stroke="#0D3634" stroke-width="1.6"/><path d="M64,64 L41.26,85.07 A31,31 0 0,1 34.90,53.30 Z" fill="#A8EDE4" stroke="#0D3634" stroke-width="1.6"/><path d="M64,64 L34.38,54.84 A31,31 0 0,1 58.72,33.45 Z" fill="#5CC8BB" stroke="#0D3634" stroke-width="1.6"/><path d="M64,64 L57.13,33.77 A31,31 0 0,1 87.81,44.15 Z" fill="#A8EDE4" stroke="#0D3634" stroke-width="1.6"/><path d="M64,64 L86.74,42.93 A31,31 0 0,1 93.10,74.70 Z" fill="#5CC8BB" stroke="#0D3634" stroke-width="1.6"/><path d="M52.84,64.00 a11.16,11.16 0 1,0 22.32,0 a11.16,11.16 0 1,0 -22.32,0 Z" fill="#0D3634" stroke="none"/><path d="M57.30,64.00 a6.70,6.70 0 1,0 13.39,0 a6.70,6.70 0 1,0 -13.39,0 Z" fill="#0B1514" stroke="none"/><path d="M64.56,60.65 a2.79,2.79 0 1,0 5.58,0 a2.79,2.79 0 1,0 -5.58,0 Z" fill="#FFFFFF" stroke="none"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   power: '<svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7a8 8 0 1 0 11.4 0"/></svg>',
   camera: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>',
@@ -84,7 +76,11 @@ const ICON = {
   download: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>',
   flag: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>',
+  warning: '<svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>',
   pause: '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
+  sound: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+  mute: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>',
 };
 function iconButton(name, label, onclick, cls) {
   return el('button', { type: 'button', class: cls || 'iconBtn', 'aria-label': label, onclick, html: ICON[name] });
@@ -189,9 +185,9 @@ function go(name, p, replaceTop) {
   const root = $('#screen');
   root.replaceChildren();
   root.dataset.screen = name; // CSS: e.g. the settings pages as a card
-  // The bottom menu is shown on all pages except login (and hidden in fullscreen via CSS).
+  // The bottom menu is shown on all pages except login and the first start (and hidden in fullscreen via CSS).
   // Sub-pages highlight the main page they belong to.
-  $('#nav').hidden = name === 'login';
+  $('#nav').hidden = name === 'login' || name === 'setup';
   const navSelected = name === 'camera' ? 'timeline' : name === 'playback' ? 'events'
     : (name.startsWith('set_') || name === 'log') ? 'settings' : name;
   for (const b of document.querySelectorAll('#nav button')) b.classList.toggle('selected', b.dataset.go === navSelected);
@@ -240,6 +236,7 @@ function setFullscreen(until) {
 // Esc in the browser closes fullscreen
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('full'); });
 
+const noCamerasText = () => S.user && S.user.admin ? tr('No cameras yet – add your first under Settings → Cameras.') : tr('You do not have access to any cameras yet.');
 function topBar(heading2, opts) {
   opts = opts || {};
   const h = el('header', { class: 'top' + (opts.back ? ' m-back' : '') });
@@ -262,6 +259,8 @@ async function fetchEvents() {
   updateBadge();
   return S.events;
 }
+// eventsKey changes when a list of events would be drawn differently (also "3 min ago") – otherwise it is not drawn again
+const eventsKey = (evs) => evs.map((e) => [e.id, e.score, eventEnd(e), e.keep, e.labels, e.zones, ago(eventStart(e))].join()).join('|');
 function updateBadge() {
   const n = S.events.filter((e) => e.id > S.seen).length;
   const b = $('#navBadge');
@@ -275,6 +274,116 @@ function markSeen() {
 }
 
 // ---------- camera tile with a refreshing still image ----------
+// ---- live video without HLS (MediaSource), used for one camera (A.playMSE) and for all on the Live page (liveWall) ----
+const liveMS = () => load('liveHLS', false) || !window.ReadableStream ? null : window.ManagedMediaSource || window.MediaSource;
+// mseVideo: makes the video show what is given to the returned push(). It stays close to now. gone() = it is given up.
+async function mseVideo(video, MS, type, onStart, onFail, gone) {
+  const ms = new MS();
+  if (window.ManagedMediaSource) video.disableRemotePlayback = true;
+  video.src = URL.createObjectURL(ms);
+  await new Promise((res) => ms.addEventListener('sourceopen', res, { once: true }));
+  const sb = ms.addSourceBuffer(type);
+  sb.mode = 'segments';
+  const queue = [];
+  let started = false;
+  const pump = () => {
+    if (sb.updating || gone()) return;
+    const b = video.buffered;
+    // trim what has been played (keep 10 s), so the buffer never fills up
+    if (b.length && video.currentTime - b.start(0) > 30) { try { sb.remove(b.start(0), video.currentTime - 10); } catch (e) { /* next time */ } return; }
+    if (!queue.length) return;
+    let data = queue.shift();
+    if (queue.length) { // append everything that is waiting in one go
+      const all = new Uint8Array(data.length + queue.reduce((n, q) => n + q.length, 0));
+      all.set(data, 0); let o = data.length;
+      for (const q of queue.splice(0)) { all.set(q, o); o += q.length; }
+      data = all;
+    }
+    try { sb.appendBuffer(data); } catch (e) { onFail(); }
+  };
+  sb.addEventListener('updateend', () => {
+    if (gone()) return;
+    const b = video.buffered;
+    if (b.length) {
+      const end = b.end(b.length - 1), lag = end - video.currentTime;
+      if (!started) {
+        started = true;
+        video.currentTime = Math.max(b.start(b.length - 1), end - 0.2);
+        video.play().catch(() => {});
+        onStart();
+      } else if (lag > 1.5 || video.currentTime < b.start(b.length - 1)) {
+        video.currentTime = end - 0.2; // far behind (the tab was hidden, slow network): jump to now
+      } else {
+        video.playbackRate = lag > 0.5 ? 1.15 : 1; // a little behind: catch up quietly
+      }
+    }
+    pump();
+  });
+  return (data) => { queue.push(data); pump(); };
+}
+
+// liveWall: real video in the tiles of the Live page. All cameras come in one response (livewall.go), since a browser only opens 6
+// connections to a server. A tile whose video cannot be shown (an old browser, H.265, no answer) keeps its still pictures.
+function liveWall(ctx, tiles) {
+  const MS = liveMS();
+  if (!MS) return;
+  let ac = null, tries = 0;
+  // the full resolution cannot be shown here (e.g. H.265): the small stream for this camera
+  const fail = (t) => { stopTile(t); if (t.hd && !t.noHD) { t.noHD = true; restart(); } };
+  const stopTile = (t) => { if (t.run) t.run.gone = true; t.run = null; t.setLive(false); };
+  const start = async () => {
+    const me = ac = new AbortController();
+    const again = (ms) => setTimeout(() => { if (ac === me && ctx === active && !document.hidden) start(); }, ms);
+    try {
+      const r = await fetch(S.server + '/api/livewall?cams=' + tiles.map((t) => encodeURIComponent(t.dataset.cam) + (t.hd && !t.noHD ? '/main' : '')).join(), { headers: S.token ? { Authorization: 'Bearer ' + S.token } : {}, signal: me.signal, cache: 'no-store' });
+      if (r.status === 404 && ++tries > 3) return; // an older server
+      if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+      const reader = r.body.getReader();
+      let buf = new Uint8Array(0);
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done || ac !== me) break;
+        if (buf.length) { const all = new Uint8Array(buf.length + value.length); all.set(buf); all.set(value, buf.length); buf = all; } else buf = value;
+        let at = 0;
+        while (buf.length - at >= 6) {
+          const n = new DataView(buf.buffer, buf.byteOffset + at + 2, 4).getUint32(0);
+          if (buf.length - at < 6 + n) break;
+          message(tiles[buf[at]], buf[at + 1], buf.slice(at + 6, at + 6 + n));
+          at += 6 + n;
+        }
+        buf = buf.slice(at);
+        tries = 0;
+      }
+    } catch (e) { /* below */ }
+    if (ac !== me) return;
+    tiles.forEach(stopTile);
+    again(1500);
+  };
+  const message = (t, kind, data) => {
+    if (!t) return;
+    t.liveAt = Date.now();
+    if (kind === 1) { if (t.run) t.run.push(data); return; }
+    stopTile(t);
+    const nl = data.indexOf(10), type = 'video/mp4; codecs="' + new TextDecoder().decode(data.subarray(0, nl)) + '"';
+    if (nl < 0 || !MS.isTypeSupported(type)) { fail(t); return; }
+    const run = t.run = { gone: false, wait: [data.slice(nl + 1)], push(d) { this.wait.push(d); } };
+    const failed = () => { if (t.run === run) fail(t); };
+    mseVideo(t.video, MS, type, () => { if (t.run === run) t.setLive(true); }, failed, () => run.gone).then((push) => {
+      if (run.gone) return;
+      run.push = push; run.wait.forEach(push); run.wait = null;
+    }).catch(failed);
+    t.video.onerror = failed;
+  };
+  const stop = () => { const a = ac; ac = null; if (a) a.abort(); tiles.forEach((t) => { stopTile(t); t.video.removeAttribute('src'); t.video.load(); }); };
+  const restart = () => { stop(); start(); };
+  const seen = () => { if (document.hidden) stop(); else if (!ac) start(); };
+  document.addEventListener('visibilitychange', seen);
+  const end = () => { document.removeEventListener('visibilitychange', seen); stop(); };
+  ctx.cleanup.push(end);
+  start();
+  return end;
+}
+
 function tile(c, ctx, large) {
   const img = el('img', { alt: '', style: rot(c), draggable: 'false' });
   const name = el('span', { class: 'name' }, c.name);
@@ -283,20 +392,35 @@ function tile(c, ctx, large) {
   const noSignal = el('span', { class: 'noSignal' }, c.optional ? tr('Switched off') : tr('No signal'));
   const f = el('button', { type: 'button', class: 'tile' + (c.height > c.width ? ' tall' : ''), 'data-cam': c.id, 'aria-label': tr('Open {name}', { name: c.name }),
     onclick: () => go('camera', { cam: c.id }) }, img, name, noSignal);
+  let live = false; // the Live page: the video is shown, and no still pictures are fetched
+  if (large) {
+    f.video = el('video', { muted: '', playsinline: '', style: rot(c), hidden: true, tabindex: '-1' });
+    f.video.muted = true; f.video.disablePictureInPicture = true;
+    img.after(f.video);
+    f.setLive = (on) => { live = on; f.video.hidden = !on; if (on) noSignal.hidden = true; };
+  }
   // A tile scrolled out of sight does not fetch new images (many cameras on a phone) – it does again as soon as it is seen.
-  let seen = true;
-  const refresh = async () => {
+  // A camera with motion gets a new picture every round; a still one more seldom – every picture is a JPEG the server
+  // has to make, by far the largest cost of an open overview.
+  let seen = true, last = 0, busy = false; // busy: the last one has not come yet (given up after 10 s, e.g. the phone changed network)
+  const refresh = async (now) => {
     const cc = camById(c.id);
     noSignal.hidden = cc.online;
     if (cc.motion) name.append(motionTag); else motionTag.remove();
     if (cc.events_off) name.append(homeTag); else homeTag.remove();
-    if (seen && cc.online && (await loadImage(img, '/api/cams/' + c.id + '/snapshot.jpg'))) noSignal.hidden = true;
+    if (live && Date.now() - f.liveAt > 6000) f.setLive(false); // nothing comes: still pictures (or "No signal") until it does
+    if (live) { noSignal.hidden = true; return; }
+    if (busy && Date.now() - last > 10000) busy = false;
+    if (!seen || busy || !cc.online || !(now || cc.motion || Date.now() - last > (large ? 2900 : 5900))) return;
+    last = Date.now(); busy = true;
+    if (await loadImage(img, '/api/cams/' + c.id + '/snapshot.jpg')) noSignal.hidden = true;
+    busy = false;
   };
   if (window.IntersectionObserver) {
     const io = new IntersectionObserver((es) => {
       const was = seen;
       seen = es[es.length - 1].isIntersecting;
-      if (seen && !was) refresh();
+      if (seen && !was) refresh(true);
     });
     io.observe(f);
     ctx.cleanup.push(() => io.disconnect());
@@ -368,10 +492,17 @@ SCREENS.login = (root) => {
   el('label', { class: 'field' }, tr('Password'), pw),
   serverField, errorText, btn,
   WEB ? null : el('button', { type: 'button', class: 'server', onclick: () => { serverField.hidden = !serverField.hidden; } }, tr('Server') + ': ' + S.server.replace(/^https?:\/\//, '')),
-  el('p', { class: 'hint', style: 'text-align:center;color:#D3F0EC' }, tr('You stay logged in on this device')));
+  el('p', { class: 'hint', style: 'text-align:center;color:var(--accent-text)' }, tr('You stay logged in on this device')));
   root.append(el('div', { class: 'login' },
-    el('div', { class: 'head', html: ICON.eyeColour + '<h1>ARGUSSEN</h1><small>' + tr('CAMERA SYSTEM') + '</small>' }), form));
+    el('div', { class: 'head', html: ICON.eye + '<h1>ARGUSSEN</h1><small>' + tr('CAMERA SYSTEM') + '</small>' }), form));
 };
+
+// firstStep: what is above each step of a standalone server's first start: administrator → storage → cameras → live
+// (start() leads to step 2 as long as there are no cameras; the menu leaves it at any time)
+const firstStep = (n, text) => el('div', {},
+  el('ol', { class: 'steps' }, ...[tr('Administrator'), tr('Storage'), tr('Cameras'), tr('Live')].map((t, i) =>
+    el('li', { class: i + 1 < n ? 'done' : i + 1 === n ? 'now' : '', ...(i + 1 === n ? { 'aria-current': 'step' } : {}) }, el('span', {}, i + 1 < n ? '✓' : String(i + 1)), t))),
+  el('p', { class: 'hint do' }, text));
 
 // The first start of a standalone ArgusSen: no users yet – create the first administrator (only from the local network).
 SCREENS.setup = (root) => {
@@ -392,34 +523,35 @@ SCREENS.setup = (root) => {
       if (!r.ok) throw new Error(d.error ? tr(d.error) : tr('Login failed'));
       S.token = d.token; S.user = d.user;
       save('token', S.token); save('user', S.user);
+      save('language', LANG); // this device stays in the language it was set up in
       start();
     } catch (e) {
       errorText.textContent = e.message === 'Failed to fetch' ? tr('No connection to the server') : e.message;
       btn.disabled = false;
     }
   } },
-  el('p', { class: 'hint do' }, tr('Welcome to ArgusSen. Create the first administrator – it can add cameras, users and change all settings.')),
+  firstStep(1, tr('Welcome to ArgusSen. Create the first administrator – it can add cameras, users and change all settings.')),
   el('label', { class: 'field' }, tr('User'), userField),
   el('label', { class: 'field' }, tr('Password (at least 8 characters)'), pw),
   el('label', { class: 'field' }, tr('Repeat the password'), pw2),
   errorText, btn);
   root.append(el('div', { class: 'login' },
-    el('div', { class: 'head', html: ICON.eyeColour + '<h1>ARGUSSEN</h1><small>' + tr('CAMERA SYSTEM') + '</small>' }), form));
+    el('div', { class: 'head', html: ICON.eye + '<h1>ARGUSSEN</h1><small>' + tr('CAMERA SYSTEM') + '</small>' }), form));
 };
 
 SCREENS.overview = (root, p, ctx) => {
-  const online = el('span', { class: tr('online') });
+  const online = el('span', { class: 'online' });
   const grid = el('div', { class: 'grid' });
   const list = el('div', { style: 'display:flex;flex-direction:column;gap:6px' });
   root.append(topBar('ARGUSSEN', { logo: true, right: [online] }),
-    el('div', { class: 'page' }, el('div', { class: 'content' },
+    el('div', { class: 'page' }, el('div', { class: 'content overview' },
       el('div', { class: 'heading' }, el('h2', {}, tr('Live')), el('span', { class: 'hint' }, MOUSE ? tr('Click to open · hold to move') : tr('Tap to open · hold to move'))),
       grid,
-      el('div', { class: 'heading', style: 'margin-top:6px' }, el('h2', {}, tr('Latest events')),
+      el('div', { class: 'heading latest' }, el('h2', {}, tr('Latest events')),
         el('button', { type: 'button', class: 'link', onclick: () => navGo('events') }, tr('See all'))),
       list)));
   let drawn = null; // null = not drawn yet (an empty list must also be drawn)
-  const arrange = arrangeGrid(grid, root.querySelector('.heading'), (key) => { drawn = key; }); // everybody: their own order
+  const arrange = arrangeGrid(grid, root.querySelector('.heading .hint'), (key) => { drawn = key; }); // everybody: their own order
   interval(ctx, async () => {
     if (arrange && arrange.active()) return; // do not redraw while the cameras are being moved
     const cams = await fetchCameras();
@@ -431,14 +563,14 @@ SCREENS.overview = (root, p, ctx) => {
     if (camKey !== drawn) {
       drawn = camKey;
       grid.replaceChildren(...(cams.length ? cams.map((c) => tile(c, ctx, false))
-        : [el('p', { class: 'empty', style: 'grid-column:1/-1' }, S.user && S.user.admin
-          ? tr('No cameras yet – add your first under Settings → Cameras.') : tr('You do not have access to any cameras yet.'))]));
+        : [el('div', { class: 'empty', style: 'grid-column:1/-1' }, noCamerasText(), S.user && S.user.admin
+          ? el('button', { type: 'button', class: 'btn green', style: 'margin:14px auto 0;padding:0 24px', html: MENU_ICON.plus + tr('Add camera'), onclick: () => go('set_cam_conn') }) : null)]));
     }
   }, 2000);
   let lastOne = null;
   interval(ctx, async () => {
     const evs = (await fetchEvents()).slice(0, 5);
-    const n = evs.map((e) => e.id + ':' + e.score + ':' + e.end).join();
+    const n = eventsKey(evs);
     if (n === lastOne) return;
     lastOne = n;
     list.replaceChildren(...(evs.length ? evs.map((e) => eventRowEl(e, true, () => go('playback', { id: e.id, list: S.events.map((x) => x.id) })))
@@ -447,11 +579,13 @@ SCREENS.overview = (root, p, ctx) => {
 };
 
 // arrangeGrid: administrators hold a camera in the overview for half a second, then drag the cameras into a new
-// order (saved when one is dropped – it is the order for everybody). "Done" ends it.
-function arrangeGrid(grid, heading, onSaved) {
+// order (saved when one is dropped). swap(a, b), on the Live page: the two change places when one is dropped on the other, instead
+// of all moving – a camera dropped on a large picture becomes the large one.
+function arrangeGrid(grid, hint, onSaved, swap) {
   // hold a camera, drag it and let go: the new order is saved and that is it (no "Done" to press)
   let on = false, drag = null, timer = null, start = null, moved = false, swallow = 0;
-  const hint = heading.querySelector('.hint');
+  let target = null;
+  const aim = (t) => { if (target) target.classList.remove('target'); target = t; if (t) t.classList.add('target'); };
   const normal = hint.textContent; // "tap to open · hold to move" (administrators)
   const setOn = (v) => {
     on = v; grid.classList.toggle('arrange', v);
@@ -461,7 +595,7 @@ function arrangeGrid(grid, heading, onSaved) {
   const save = async () => {
     const order = [...grid.querySelectorAll('.tile')].map((t) => t.dataset.cam);
     try {
-      // the user's own order (only for them); the administrators' default is in Settings → Cameras → Change order
+      // the user's own order (only for them); without one: the order the cameras were added in
       await api('/api/me/order', { method: 'PUT', body: { ids: order } });
       onSaved((await fetchCameras()).map((c) => c.id).join());
     } catch (e) { alert(e.message); }
@@ -481,6 +615,7 @@ function arrangeGrid(grid, heading, onSaved) {
     drag.style.pointerEvents = 'none';
     const over = tileOf(document.elementFromPoint(ev.clientX, ev.clientY));
     drag.style.pointerEvents = '';
+    if (swap) { aim(over && over !== drag && over.parentNode === grid ? over : null); return; }
     if (over && over !== drag && over.parentNode === grid) {
       const tiles = [...grid.children];
       grid.insertBefore(drag, tiles.indexOf(over) > tiles.indexOf(drag) ? over.nextSibling : over);
@@ -492,10 +627,11 @@ function arrangeGrid(grid, heading, onSaved) {
     if (timer) { clearTimeout(timer); timer = null; }
     if (!drag) return;
     drag.classList.remove('dragging');
-    drag = null;
+    const from = drag, to = target;
+    drag = null; aim(null);
     setOn(false);
     swallow = Date.now(); // the click the browser sends after letting go must not open the camera
-    if (moved) save();
+    if (swap) { if (to) swap(from, to); } else if (moved) save();
   };
   grid.addEventListener('pointerup', end);
   grid.addEventListener('pointercancel', end);
@@ -504,38 +640,91 @@ function arrangeGrid(grid, heading, onSaved) {
   return { active: () => on || !!drag };
 }
 
+// The layouts of the Live page: how many cameras are large. The choice and the order of the cameras there are kept on this device – a
+// phone and a big screen want different ones – and have nothing to do with the overview.
+const LAYOUTS = [[0, 'All the same size', 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z'], [1, '1 large', 'M4 5h11v9H4zM17 5h3v4h-3zM17 11h3v3h-3zM4 16h4v3H4zM10 16h4v3h-4zM16 16h4v3h-4z'],
+  [2, '2 large', 'M4 5h7v8H4zM13 5h7v8h-7zM4 15h3v4H4zM9 15h3v4H9zM14 15h2v4h-2zM18 15h2v4h-2z'], [4, '4 large', 'M3 4h6v6H3zM11 4h6v6h-6zM3 12h6v6H3zM11 12h6v6h-6zM19 4h2v4h-2zM19 10h2v3h-2zM19 15h2v3h-2z']];
+// layoutFor: the grid (columns, how many columns and rows a large picture takes, a small one's width) that fills W × H best
+function layoutFor(n, large, W, H, gap) {
+  const small = n - large;
+  for (const least of [150, 90, 0]) { // px: a small picture should still show something
+    let best = null;
+    for (let cols = 2; cols <= 14; cols++) for (let span = 2; span <= cols; span++) {
+      const side = Math.min(large, Math.floor(cols / span)), top = Math.ceil(large / side) * span; // the rows with large pictures
+      if (large === 4 && side === 3) continue; // two and two (or all four side by side), not three and one
+      const rows = top + Math.max(0, Math.ceil((small - (top * cols - large * span * span)) / cols));
+      const w = Math.min((W - gap * (cols - 1)) / cols, (H - gap * (rows - 1)) / rows * 4 / 3);
+      if (w < least || w <= 0) continue;
+      const area = w * w * (large * span * span + small); // of the screen that shows something
+      if (!best || area > best.area * 1.001) best = { cols, span, w: Math.floor(w), area };
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
 SCREENS.live = (root, p, ctx) => {
   const grid = el('div', { class: 'grid large' });
   const page = el('div', { class: 'page' }, el('div', { class: 'content' }, grid));
-  root.append(topBar(tr('Live')), page);
+  const choice = LAYOUTS.map(([n, name, d]) => el('button', { type: 'button', class: 'iconBtn layoutBtn', title: tr(name), 'aria-label': tr(name), html: '<svg viewBox="0 0 24 24"><path d="' + d + '"/></svg>',
+    onclick: () => { S.opt.liveLayout = n; save('opt', S.opt); arrangeAll(); } }));
+  const bar = topBar(tr('Live'), { under: tr('Hold to move'), right: choice });
+  root.append(bar, page);
   root.style.maxWidth = 'none'; // the live view may use the whole width of a big screen
   ctx.cleanup.push(() => { root.style.maxWidth = ''; });
-  // a big screen (PC): all cameras fit the screen without scrolling – the number of columns that gives the biggest
-  // pictures is chosen. A phone keeps one camera per row (scroll), where each picture is as big as possible.
+  // a big screen (PC): all cameras fit the screen without scrolling – the layout that gives the biggest pictures is chosen.
+  // A phone keeps one camera per row (scroll), or with large ones: those across the screen, the others three in a row.
   const wide = window.matchMedia('(min-width: 800px)');
+  const large = () => { const n = LAYOUTS.some(([x]) => x === S.opt.liveLayout) ? S.opt.liveLayout : 0; return n < grid.children.length ? n : 0; };
   const fit = () => {
-    const n = grid.children.length;
-    if (!wide.matches || !n) { grid.style.gridTemplateColumns = ''; grid.style.justifyContent = ''; return; }
-    const gap = 10, pad = 24;
-    const W = page.clientWidth - pad, H = page.clientHeight - pad;
-    let best = { w: 0, cols: 1 };
-    for (let cols = 1; cols <= n; cols++) {
-      const rows = Math.ceil(n / cols);
-      const w = Math.min((W - gap * (cols - 1)) / cols, ((H - gap * (rows - 1)) / rows) * 4 / 3);
-      if (w > best.w) best = { w, cols };
+    const n = grid.children.length, big = large(), gap = wide.matches ? 10 : 6, W = page.clientWidth - 24, H = page.clientHeight - 24;
+    grid.classList.toggle('laid', big > 0);
+    let span = 1;
+    const cells = (cols, w) => { grid.style.gridTemplateColumns = 'repeat(' + cols + ', ' + Math.floor(w) + 'px)'; grid.style.justifyContent = 'center'; };
+    grid.style.gridTemplateColumns = grid.style.justifyContent = grid.style.gridAutoRows = grid.style.gap = '';
+    if (big) {
+      const l = wide.matches ? layoutFor(n, big, W, H, gap) : { cols: 3, span: 3, w: (W - 2 * gap) / 3 };
+      span = l.span; cells(l.cols, l.w); grid.style.gridAutoRows = Math.floor(l.w * 3 / 4) + 'px'; grid.style.gap = gap + 'px';
+    } else if (wide.matches && n) {
+      let best = { w: 0, cols: 1 };
+      for (let cols = 1; cols <= n; cols++) {
+        const rows = Math.ceil(n / cols);
+        const w = Math.min((W - gap * (cols - 1)) / cols, ((H - gap * (rows - 1)) / rows) * 4 / 3);
+        if (w > best.w) best = { w, cols };
+      }
+      cells(best.cols, best.w);
     }
-    grid.style.gridTemplateColumns = 'repeat(' + best.cols + ', ' + Math.floor(best.w) + 'px)';
-    grid.style.justifyContent = 'center';
+    [...grid.children].forEach((t, i) => { t.style.gridArea = i < big ? 'span ' + span + ' / span ' + span : ''; t.classList.toggle('small', big > 0 && i >= big); });
+    choice.forEach((b, i) => b.setAttribute('aria-pressed', LAYOUTS[i][0] === (big || (S.opt.liveLayout || 0)) ? 'true' : 'false'));
   };
   const ro = new ResizeObserver(fit);
   ro.observe(page);
   wide.addEventListener('change', fit);
   ctx.cleanup.push(() => { ro.disconnect(); wide.removeEventListener('change', fit); });
-  let drawn = null;
+  let drawn = null, stopWall = null;
+  // after a change of layout or order: the large ones (at most 2, on a big screen) are fetched in full resolution
+  const arrangeAll = () => {
+    fit();
+    const big = large();
+    [...grid.children].forEach((t, i) => { t.hd = wide.matches && big <= 2 && i < big; });
+    if (stopWall) { stopWall(); stopWall = null; }
+    if (S.opt.liveVideo && grid.children.length) stopWall = liveWall(ctx, [...grid.children]);
+  };
+  const arrange = arrangeGrid(grid, bar.querySelector('.under'), null, (a, b) => {
+    const mark = el('i'); a.replaceWith(mark); b.replaceWith(a); mark.replaceWith(b);
+    S.opt.liveOrder = [...grid.children].map((t) => t.dataset.cam); save('opt', S.opt);
+    arrangeAll();
+  });
   interval(ctx, async () => {
+    if (arrange.active()) return;
     const cams = await fetchCameras();
-    const k = cams.map((c) => c.id).join();
-    if (k !== drawn) { drawn = k; grid.replaceChildren(...cams.map((c) => tile(c, ctx, true))); fit(); }
+    const k = cams.map((c) => c.id).sort().join();
+    if (k === drawn || arrange.active()) return;
+    drawn = k;
+    const at = (c) => { const i = (S.opt.liveOrder || []).indexOf(c.id); return i < 0 ? 1e6 : i; }; // new cameras come last
+    if (stopWall) { stopWall(); stopWall = null; }
+    grid.replaceChildren(...[...cams].sort((a, b) => at(a) - at(b)).map((c) => tile(c, ctx, true)));
+    arrangeAll();
   }, 2000);
 };
 
@@ -622,8 +811,8 @@ SCREENS.events = (root, p, ctx) => {
       el('button', { type: 'button', class: 'btn grey', onclick: () => setSelecting(false) }, tr('Cancel')));
   }
   // ---- drawing ----
-  // "Package" only where ArgusSen has the package model, "Doorbell" only when one of the cameras is a doorbell
-  const drawChips = () => chips.replaceChildren(...['All', ...LABELS.filter((n) => (n !== 'Package' || S.package) && (n !== 'Doorbell' || S.cams.some((c) => c.doorbell))), 'Protected'].map((n) =>
+  // "Doorbell" only when one of the cameras is a doorbell
+  const drawChips = () => chips.replaceChildren(...['All', ...LABELS.filter((n) => n !== 'Doorbell' || S.cams.some((c) => c.doorbell)), 'Protected'].map((n) =>
     el('button', { type: 'button', class: 'chip' + (st.filter === n ? ' selected' : ''), 'aria-pressed': st.filter === n ? 'true' : 'false',
       onclick: () => { const reloadNeeded = (n === 'Protected') !== (st.filter === 'Protected'); st.filter = n; keep(); drawChips(); if (reloadNeeded) reload(); else draw(); } }, labelText(n))));
   const matches = (e) => {
@@ -679,7 +868,7 @@ SCREENS.events = (root, p, ctx) => {
   const moreButton = (key) => el('button', { type: 'button', class: 'moreBtn', onclick: async (ev) => { ev.target.disabled = true; await load(key, true); draw(); } }, tr('Load older events'));
   // the PC view: legend (a camera's colour; a tap shows only that camera), the axis with time, days and long pauses
   const TLV_COLOURS = ['#5CC8BB', '#F59A3C', '#8AB4F8', '#EF8A80', '#BA9BE6', '#F2D165', '#7BD88F', '#F28CC4'];
-  const camColour = (id) => TLV_COLOURS[Math.max(0, S.cams.findIndex((c) => c.id === id)) % TLV_COLOURS.length];
+  const camColour = (id) => { const i = Math.max(0, S.cams.findIndex((c) => c.id === id)) % TLV_COLOURS.length; return 'var(--cam' + i + ', ' + TLV_COLOURS[i] + ')'; };
   const gapText = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : tr('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }); };
   function timelineView(evs, L, key) {
     const legend = el('div', { class: 'tlvLegend' },
@@ -733,8 +922,11 @@ SCREENS.events = (root, p, ctx) => {
     await fetchCameras(); drawCamSel();
     await fetchEvents(); // the badge in the menu
     if (st.day !== null || selecting) return;
-    const before = page.scrollHeight;
-    await Promise.all(keys().filter((k) => !lists[k] || lists[k].items.length <= size()).map((k) => load(k, false)));
+    const before = page.scrollHeight, key = keys()[0], old = lists[key], was = old && eventsKey(old.items);
+    if (old && old.items.length > size()) return; // older events were loaded: the list stays as it is
+    if (!key && st.filter !== 'Protected') lists[key] = { items: S.events, more: S.events.length >= size() }; // just fetched
+    else await load(key, false);
+    if (old && lists[key] && was === eventsKey(lists[key].items)) return;
     draw();
     if (page.scrollTop > 0) page.scrollTop += page.scrollHeight - before; // new events at the top must not push the list down under the finger
   }, 15000);
@@ -756,6 +948,15 @@ function playlistFrags(text) {
   }
   return frags;
 }
+// where the next minutes start when the server cut the playlist (other sound tracks there – server sametracks.go)
+const playlistNext = (text) => +((/^#ARGUS-NEXT:(\d+)/m.exec(text || '') || [])[1]) || null;
+
+// hls.js (half a megabyte) is only loaded when it is needed: recordings, and live where the fast live view cannot run
+let hlsLoading = null;
+const loadHls = () => window.Hls ? Promise.resolve() : hlsLoading || (hlsLoading = new Promise((ok) => {
+  const done = () => { hlsLoading = null; ok(); };
+  document.head.append(el('script', { src: 'hls.min.js', onload: done, onerror: (e) => { e.target.remove(); done(); } }));
+}));
 
 // Player using hls.js; the login token is sent with every request. Where hls.js cannot work (no MediaSource, e.g.
 // Home Assistant's Mac app), the device's own HLS player is used.
@@ -776,73 +977,38 @@ function newPlayer(c, ctx) {
   A.stop = () => {
     if (A.mse) { A.mse.abort(); A.mse = null; video.playbackRate = 1; }
     if (hls) { hls.destroy(); hls = null; A.hls = null; }
-    A.frags = null; video.removeAttribute('src');
+    A.frags = null; A.next = null; A.eos = false; A.playing = null; video.removeAttribute('src');
     if (A.native) { A.native.abort(); A.native = null; video.load(); } // the device's own player stops only on load()
   };
   // Fast live view (server livemse.go): one long response with fragmented MP4, fed to the browser's MediaSource and kept
   // about a quarter of a second behind the newest frame. Answers false (and the caller uses HLS) when the browser or the
   // server cannot; onEnd is called if the stream ends later (e.g. the camera reconnects).
   A.playMSE = (url, onEnd) => new Promise((ok) => {
+    if (A.gone) { ok(null); return; }
     A.stop();
-    const MS = window.ManagedMediaSource || window.MediaSource;
-    if (!MS || !window.ReadableStream || load('liveHLS', false)) { ok(false); return; }
+    const MS = liveMS();
+    if (!MS) { ok(false); return; }
     const ac = new AbortController();
     A.mse = ac;
     let started = false, failed = false;
-    const fail = () => { if (failed) return; failed = true; if (A.mse === ac) { ac.abort(); A.mse = null; } if (!started) ok(false); };
+    const fail = () => { if (failed) return; failed = true; const mine = A.mse === ac; if (mine) { ac.abort(); A.mse = null; } if (!started) ok(mine ? false : null); };
     const startTimer = setTimeout(() => { if (!started) fail(); }, 8000);
     A.notice(tr('Loading video …'));
     (async () => {
-      const r = await fetch(S.server + url, { headers: { Authorization: 'Bearer ' + S.token }, signal: ac.signal, cache: 'no-store' });
+      const ask = () => fetch(S.server + url, { headers: { Authorization: 'Bearer ' + S.token }, signal: ac.signal, cache: 'no-store' });
+      let r = await ask();
+      // 503: the camera is just (re)connecting – ask again until startTimer gives up
+      while (r.status === 503 && !failed) { await new Promise((res) => setTimeout(res, 700)); if (!failed) r = await ask(); }
       const codec = r.headers.get('X-Codec');
       const type = 'video/mp4; codecs="' + codec + '"';
       if (!r.ok || !codec || !r.body || !MS.isTypeSupported(type)) { fail(); return; }
-      const ms = new MS();
-      if (window.ManagedMediaSource) video.disableRemotePlayback = true;
-      video.src = URL.createObjectURL(ms);
-      await new Promise((res) => ms.addEventListener('sourceopen', res, { once: true }));
-      const sb = ms.addSourceBuffer(type);
-      sb.mode = 'segments';
-      const queue = [];
-      const pump = () => {
-        if (sb.updating || failed) return;
-        const b = video.buffered;
-        // trim what has been played (keep 10 s), so the buffer never fills up
-        if (b.length && video.currentTime - b.start(0) > 30) { try { sb.remove(b.start(0), video.currentTime - 10); } catch (e) { /* next time */ } return; }
-        if (!queue.length) return;
-        let data = queue.shift();
-        if (queue.length) { // append everything that is waiting in one go
-          const all = new Uint8Array(data.length + queue.reduce((n, q) => n + q.length, 0));
-          all.set(data, 0); let o = data.length;
-          for (const q of queue.splice(0)) { all.set(q, o); o += q.length; }
-          data = all;
-        }
-        try { sb.appendBuffer(data); } catch (e) { fail(); }
-      };
-      sb.addEventListener('updateend', () => {
-        const b = video.buffered;
-        if (b.length) {
-          const end = b.end(b.length - 1), lag = end - video.currentTime;
-          if (!started) {
-            started = true; clearTimeout(startTimer);
-            video.currentTime = Math.max(b.start(b.length - 1), end - 0.2);
-            video.play().catch(() => {});
-            A.notice(''); ok(true);
-          } else if (lag > 1.5 || video.currentTime < b.start(b.length - 1)) {
-            video.currentTime = end - 0.2; // far behind (the tab was hidden, slow network): jump to now
-          } else {
-            video.playbackRate = lag > 0.5 ? 1.15 : 1; // a little behind: catch up quietly
-          }
-        }
-        pump();
-      });
+      const push = await mseVideo(video, MS, type, () => { started = true; clearTimeout(startTimer); A.notice(''); ok(true); }, fail, () => failed);
       video.addEventListener('error', fail, { once: true });
       const reader = r.body.getReader();
       for (;;) {
         const { value, done } = await reader.read();
         if (done || failed) break;
-        queue.push(value);
-        pump();
+        push(value);
       }
       if (A.mse === ac && !failed) { A.mse = null; if (started && onEnd) onEnd(); else fail(); }
     })().catch(() => { if (A.mse === ac || !started) fail(); });
@@ -879,6 +1045,7 @@ function newPlayer(c, ctx) {
       if (!live) {
         const frags = playlistFrags(text);
         A.frags = frags;
+        A.next = playlistNext(text);
         pos = 0;
         if (at) for (const f of frags) if (f.programDateTime && f.programDateTime <= at) pos = f.start + (at - f.programDateTime) / 1000;
       }
@@ -906,10 +1073,14 @@ function newPlayer(c, ctx) {
   });
   // play(url, live, at): at = wall-clock time (ms) to start at (recordings only)
   // Answers false when nothing can be shown; A.fail then says why: missing (not stored), codec, unsupported or error.
-  A.play = (url, live, at) => new Promise((ok) => {
+  A.play = (url, live, at) => new Promise(async (ok) => {
+    if (A.gone) return; // the screen has been left
     A.stop();
+    const me = A.playing = { url, live };
     A.fail = '';
     A.notice(tr('Loading video …'));
+    await loadHls();
+    if (A.playing !== me) return; // stopped or something else was started meanwhile
     if (!window.Hls || !Hls.isSupported()) {
       if (video.canPlayType('application/vnd.apple.mpegurl')) { A.playNative(url, live, at).then(ok); return; }
       A.fail = 'unsupported'; A.notice(tr('This device cannot play the video')); ok(false); return;
@@ -921,7 +1092,7 @@ function newPlayer(c, ctx) {
     A.hls = hls;
     let started = false;
     hls.on(Hls.Events.LEVEL_LOADED, (ev, d) => {
-      if (!live) A.frags = d.details.fragments;
+      if (!live) { A.frags = d.details.fragments; A.next = playlistNext(d.networkDetails && d.networkDetails.responseText); }
       if (started || live || !at) return;
       started = true;
       const fr = d.details.fragments;
@@ -931,6 +1102,7 @@ function newPlayer(c, ctx) {
       video.currentTime = pos;
     });
     hls.on(Hls.Events.FRAG_BUFFERED, () => { A.notice(''); });
+    hls.on(Hls.Events.BUFFER_EOS, () => { A.eos = true; });
     let mediaErrors = 0;
     const noCodec = () => { A.fail = 'codec'; A.notice(noCodecText()); ok(false); };
     hls.on(Hls.Events.ERROR, (ev, d) => {
@@ -946,6 +1118,28 @@ function newPlayer(c, ctx) {
     hls.loadSource(S.server + url);
     hls.attachMedia(video);
   });
+  // A recording's playlist ends early where minutes with and without sound meet (players stop there – server
+  // sametracks.go) and says where the next minutes start (A.next): play on from there.
+  const playOn = () => {
+    const p = A.playing, next = A.next;
+    if (!p || p.live || !next || p.on) return;
+    p.on = true;
+    A.play(p.url.replace(/([?&]from=)\d+/, '$1' + next), false, next);
+  };
+  video.addEventListener('ended', playOn);
+  // Chromium stops (paused, but not 'ended') a fraction of a second before the end when one track is a little shorter
+  // than the other – measured; a device's own player may just stand still. So: standing at the end of all there is.
+  // shortcut: a user who pauses in the last 1½ s before such a change is played on too (rare, harmless)
+  let stillAt = -1, stillN = 0;
+  const dog = setInterval(() => {
+    if (!A.next || document.hidden) { stillN = 0; return; }
+    const t = video.currentTime, b = video.buffered, last = A.frags && A.frags[A.frags.length - 1];
+    stillN = Math.abs(t - stillAt) < 0.1 ? stillN + 1 : 0; // it may creep a few milliseconds while it stands
+    stillAt = t;
+    const atEnd = last && t >= last.start && b.length && t >= b.end(b.length - 1) - 1.5;
+    if (atEnd && stillN >= 2 && (A.eos || (A.native && video.networkState !== 2))) playOn(); // all loaded, nothing more coming
+  }, 1000);
+  ctx.cleanup.push(() => clearInterval(dog));
   // wall-clock time of what is shown right now
   // Recordings: computed from the playlist's times (hls.js' playingDate drifts over many minute changes).
   A.frags = null;
@@ -1008,8 +1202,21 @@ function newPlayer(c, ctx) {
   };
   buttons.append(iconButton('full', tr('Full screen'), () => setFullscreen(!document.body.classList.contains('full')), 'small-btn'),
     Object.assign(iconButton('photo', tr('Save image'), () => A.saveImage(), 'small-btn'), { title: tr('Save image') }));
+  if (c.audio) { // the camera's sound is switched on: always starts muted (browsers only allow sound after a tap)
+    const snd = iconButton('mute', '', () => setSound(video.muted), 'small-btn');
+    const setSound = (on) => {
+      video.muted = !on;
+      snd.innerHTML = ICON[on ? 'sound' : 'mute'];
+      snd.title = tr(on ? 'Turn the sound off' : 'Turn the sound on');
+      snd.setAttribute('aria-label', snd.title);
+      snd.setAttribute('aria-pressed', on ? 'true' : 'false');
+      snd.classList.toggle('selected', on);
+    };
+    setSound(false);
+    buttons.append(snd);
+  }
   A.buttons = buttons;
-  ctx.cleanup.push(() => { A.stop(); setFullscreen(false); });
+  ctx.cleanup.push(() => { A.gone = true; A.stop(); setFullscreen(false); });
   return A;
 }
 
@@ -1076,6 +1283,14 @@ function wheelStepper() {
     acc -= n * 100;
     return n;
   };
+}
+
+// barKeys: a time line from the keyboard – the arrow keys are one step (as one notch of the mouse wheel), Page Up/Down ten.
+function barKeys(bar, stepBy) {
+  bar.addEventListener('keydown', (ev) => {
+    const n = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[ev.key];
+    if (n && ev.target === bar) { ev.preventDefault(); stepBy(n); }
+  });
 }
 
 // Pinch to zoom, drag with one finger when zoomed in, double tap = zoom in/out; a PC: the mouse wheel zooms around the pointer.
@@ -1146,6 +1361,15 @@ function zoomable(box, inner) {
 // Live + timeline for one camera
 // speedControl: "− 1× +" over the video, the same on the timeline and when playing an event: ½× … 16× (the most browsers play).
 const SPEED_STEPS = [0.5, 1, 2, 4, 8, 16];
+// fitQuality: from 4× recordings play in SD – a phone cannot decode HD that fast and stood still every few seconds
+// (measured) – and in HD again when slower or live. The HD button keeps HD at any speed. True when st.hd was changed.
+function fitQuality(st, live) {
+  const fast = !live && st.speed >= 4, before = st.hd;
+  if (fast && st.hd && !st.keepHD) { st.hd = false; st.backHD = true; }
+  if (!fast && st.backHD) { st.hd = true; st.backHD = false; }
+  if (!fast) st.keepHD = false;
+  return st.hd !== before;
+}
 function speedControl(A, st, ctx) {
   const label = el('span', { class: 'speedVal', 'aria-live': 'polite' });
   let live = false;
@@ -1161,6 +1385,7 @@ function speedControl(A, st, ctx) {
     const i = SPEED_STEPS.indexOf(st.speed);
     st.speed = SPEED_STEPS[Math.max(0, Math.min(SPEED_STEPS.length - 1, (i < 0 ? 1 : i) + d))];
     apply();
+    st.onSpeed();
   };
   minus.onclick = () => step(-1);
   plus.onclick = () => step(1);
@@ -1179,7 +1404,7 @@ SCREENS.camera = (root, p, ctx) => {
   let scrub = null; // the time chosen with the mouse wheel on the timeline (played when the wheel stops)
   // the camera as a menu where the heading was (more compact than a button per camera); the same time, day and SD/HD
   const camPick = el('select', { class: 'chipSelect', 'aria-label': tr('Camera'), onchange: () => {
-    if (camPick.value !== c.id) go('camera', { cam: camPick.value, at: st.at === null ? null : (A.at() || st.at), hd: st.hd, day: st.day, speed: st.speed }, true);
+    if (camPick.value !== c.id) go('camera', { cam: camPick.value, at: st.at === null ? null : (A.at() || st.at), hd: st.hd || !!st.backHD, day: st.day, speed: st.speed }, true);
   } }, ...S.cams.map((k) => el('option', { value: k.id }, k.name)));
   camPick.value = c.id;
   camPick.hidden = S.cams.length < 2;
@@ -1331,21 +1556,25 @@ SCREENS.camera = (root, p, ctx) => {
   }
   async function play() {
     A.overlay.replaceChildren();
+    fitQuality(st, st.at === null);
     if (st.at === null) {
       const base = '/api/live/' + c.id + '/' + (st.hd ? 'main' : 'sub');
       // the fast live view first (about half a second behind); HLS if the browser or the server cannot
       const fast = await A.playMSE(base + '/stream.mp4', () => { if (st.at === null) setTimeout(play, 1000); });
-      if (!fast) await A.play(base + '/index.m3u8', true);
+      if (fast === false) await A.play(base + '/index.m3u8', true); // null: left or replaced meanwhile
     } else {
       const from = Math.round(st.at - 60000), until = Math.round(st.at + 3 * 3600000);
       let ok = await A.play('/api/play/' + c.id + '/' + (st.hd ? 'main' : 'sub') + '?from=' + from + '&to=' + until, false, st.at);
       if (!ok && st.hd) { st.hd = false; A.notice(tr('Full resolution is not stored here – showing SD')); ok = await A.play('/api/play/' + c.id + '/sub?from=' + from + '&to=' + until, false, st.at); }
+      if (!ok && st.backHD && A.fail === 'missing') { hd.onclick(); return; } // only HD is stored
       speedCtl.apply();
     }
     drawBadge();
   }
-  sd.onclick = () => { if (st.hd) { st.hd = false; st.at = A.at() && st.at !== null ? A.at() : st.at; play(); } };
-  hd.onclick = () => { if (!st.hd) { st.hd = true; st.at = A.at() && st.at !== null ? A.at() : st.at; play(); } };
+  const replay = () => { st.at = A.at() && st.at !== null ? A.at() : st.at; play(); };
+  sd.onclick = () => { st.backHD = false; if (st.hd) { st.hd = false; replay(); } };
+  hd.onclick = () => { if (!st.hd) { st.hd = st.keepHD = true; st.backHD = false; replay(); } };
+  st.onSpeed = () => { if (fitQuality(st, st.at === null)) replay(); };
 
   function drawDays() {
     const i = dayStart(Date.now());
@@ -1406,16 +1635,16 @@ SCREENS.camera = (root, p, ctx) => {
   let scrubTimer = null;
   bar.title = tr('Mouse: scroll on the video to zoom · scroll on the line to jump 1 minute');
   A.box.title = bar.title; // the same help over the video (a PC shows it when the mouse rests there)
-  bar.addEventListener('wheel', (ev) => {
-    ev.preventDefault();
-    const n = -wheelStep(ev);
+  const stepBy = (n) => {
     if (!n) return;
     const base = scrub !== null ? scrub : st.at === null ? Date.now() : (A.at() || st.at);
     scrub = Math.max(st.day, Math.min(base + n * 60000, st.day + DAY_MS - 1, Date.now()));
     moveHead(); drawBadge();
     clearTimeout(scrubTimer);
     scrubTimer = setTimeout(() => { const t = scrub; scrub = null; st.at = t > Date.now() - 30000 ? null : t; play(); }, 400);
-  }, { passive: false });
+  };
+  bar.addEventListener('wheel', (ev) => { ev.preventDefault(); stepBy(-wheelStep(ev)); }, { passive: false });
+  barKeys(bar, stepBy);
   ctx.cleanup.push(() => clearTimeout(scrubTimer));
 
   // live boxes from the server
@@ -1461,7 +1690,7 @@ SCREENS.playback = async (root, p, ctx) => {
   const neighbours = (d) => { const n = list[idx + d]; if (n !== undefined) go('playback', { id: n, list }, true); };
   const playBtn = el('button', { type: 'button', class: 'play filled', 'aria-label': tr('Pause'), html: ICON.pause });
   const head = el('div', { class: 'head' });
-  const bar = el('div', { class: 'tl-bar', style: 'height:34px' },
+  const bar = el('div', { class: 'tl-bar', style: 'height:34px', role: 'slider', 'aria-label': tr('Timeline – tap to seek'), tabindex: '0' },
     el('div', { class: 'hm shown', style: `left:${(start - from) / (until - from) * 100}%;width:${(endT - start) / (until - from) * 100}%` }), head);
   // the video fills what is left of the screen (in its own shape); the controls and the timeline stay fixed above the menu
   const fit = el('div', { class: 'fitPlayer' }, A.box);
@@ -1514,7 +1743,7 @@ SCREENS.playback = async (root, p, ctx) => {
     const chipBtn = (icon, label, onclick, extra) => el('button', Object.assign({ type: 'button', class: 'chip iconChip', html: icon, 'aria-label': label, title: label, onclick }, extra || {}));
     playBtn.className = 'chip iconChip filled selected';
     const protect = chipBtn(ICON.flag, tr('Protect'), async () => {
-      try { await protectEvent(e); drawProtect(); say(e.keep ? tr('The event and the recording around it will not be deleted.') : tr('Protection removed – deleted after 30 days as usual.')); } catch (err) { say(err.message); }
+      try { await protectEvent(e); drawProtect(); say(e.keep ? tr('The event and the recording around it will not be deleted.') : tr('Protection removed – deleted when it expires, as usual.')); } catch (err) { say(err.message); }
     });
     const drawProtect = () => { protect.classList.toggle('selected', !!e.keep); protect.setAttribute('aria-pressed', e.keep ? 'true' : 'false');
       protect.title = tr(e.keep ? 'Protected' : 'Protect'); protect.disabled = !!e.keep && !canUnprotect(); };
@@ -1584,13 +1813,14 @@ SCREENS.playback = async (root, p, ctx) => {
   const wheelStep = wheelStepper();
   bar.title = tr('Mouse: scroll on the video to zoom · scroll on the line to jump 10 seconds');
   A.box.title = bar.title; // the same help over the video (a PC shows it when the mouse rests there)
-  bar.addEventListener('wheel', (ev) => {
-    ev.preventDefault();
-    const n = -wheelStep(ev), t = A.at();
+  const stepBy = (n) => {
+    const t = A.at();
     if (!n || !t) return;
     const want = Math.max(from, Math.min(until, t + n * 10000));
     A.video.currentTime = Math.max(0, A.video.currentTime + (want - t) / 1000);
-  }, { passive: false });
+  };
+  bar.addEventListener('wheel', (ev) => { ev.preventDefault(); stepBy(-wheelStep(ev)); }, { passive: false });
+  barKeys(bar, stepBy);
   A.video.addEventListener('timeupdate', () => {
     const t = A.at();
     if (!t) return;
@@ -1601,15 +1831,18 @@ SCREENS.playback = async (root, p, ctx) => {
     if (t > until + 1000 && !A.video.paused) A.video.pause();
   });
   async function play() {
+    fitQuality(st, false);
     sd.classList.toggle('selected', !st.hd); hdBtn.classList.toggle('selected', st.hd);
-    const t = A.at() || from;
+    const t = st.pos = A.at() || st.pos || from; // st.pos: the buttons were pressed again before the video was loaded
     let ok = await A.play('/api/play/' + c.id + '/' + (st.hd ? 'main' : 'sub') + '?from=' + from + '&to=' + until, false, t);
     if (!ok && st.hd) { st.hd = false; sd.classList.add('selected'); hdBtn.classList.remove('selected'); ok = await A.play('/api/play/' + c.id + '/sub?from=' + from + '&to=' + until, false, t); }
+    if (!ok && st.backHD && A.fail === 'missing') { hdBtn.onclick(); return; } // only HD is stored
     if (!ok && A.fail === 'missing') A.notice(tr('The recording is no longer stored')); // otherwise the player's own reason stays
     speedCtl.apply();
   }
-  sd.onclick = () => { if (st.hd) { st.hd = false; play(); } };
-  hdBtn.onclick = () => { if (!st.hd) { st.hd = true; play(); } };
+  sd.onclick = () => { st.backHD = false; if (st.hd) { st.hd = false; play(); } };
+  hdBtn.onclick = () => { if (!st.hd) { st.hd = st.keepHD = true; st.backHD = false; play(); } };
+  st.onSpeed = () => { if (fitQuality(st, false)) play(); };
   play();
 };
 
@@ -1657,7 +1890,7 @@ function eventActions(e) {
   protectBtn.onclick = async () => {
     try {
       await protectEvent(e); drawProtect();
-      say(e.keep ? tr('The event and the recording around it will not be deleted.') : tr('Protection removed – deleted after 30 days as usual.'));
+      say(e.keep ? tr('The event and the recording around it will not be deleted.') : tr('Protection removed – deleted when it expires, as usual.'));
     } catch (err) { say(err.message); }
   };
   const load = el('button', { type: 'button', class: 'btn grey', html: ICON.download + tr('Download video'), onclick: () => downloadEvent(e, say) });
@@ -1689,50 +1922,57 @@ function eventIcons(e, onGone) {
   return el('div', { class: 'eventIcons' }, ...items);
 }
 
+// "recording via bc" (HD/SD when they are fetched in different ways)
+const recordingVia = (c) => c.main_via || c.sub_via ? tr('recording via {m}', { m: (c.main_via || '?') + (c.sub_via && c.sub_via !== c.main_via ? '/' + c.sub_via : '') }) : tr('recording');
 SCREENS.status = (root, p, ctx) => {
   const admin = S.user && S.user.admin;
   const content = el('div', { class: 'content' });
   root.append(topBar(tr('Status')), el('div', { class: 'page' }, content));
-  const ring = (label, v, colour) => el('div', { class: 'ring' },
-    el('div', { class: 'r', style: `background:conic-gradient(${colour} 0 ${v}%, #454545 ${v}% 100%)` }, el('span', {}, Math.round(v) + ' %')), label);
+  const ring = (label, v, colour, cls) => el('div', { class: 'ring' + (cls ? ' ' + cls : '') },
+    el('div', { class: 'r', style: `--v:${v}%;background:conic-gradient(${colour} 0 ${v}%, #454545 ${v}% 100%)` }, el('span', {}, Math.round(v) + ' %')), label);
   interval(ctx, async () => {
     let d = null;
     try { d = await api('/api/status'); } catch (e) { /* an older ArgusSen: only administrators – the camera list below */ }
-    const cams = await fetchCameras();
+    const cams = d && d.cameras ? S.cams : await fetchCameras();
     const sys = d && d.system;
     const ver = NATIVE ? NATIVE.versionName() : 'web';
-    const items = [el('div', { class: 'logo-large', html: ICON.eyeColour + '<b>ARGUSSEN</b>' },
+    const items = [el('div', { class: 'logo-large', html: ICON.eye + '<b>ARGUSSEN</b>' },
       el('span', { class: 'hint' }, 'App ' + ver + (d ? ' · server ' + d.version + ' · ' + tr('up') + ' ' + uptime(sys.uptime_s) : '')))];
     if (sys && sys.storage_ok === false) items.push(el('p', { class: 'errorText' }, tr('The storage (network drive or USB drive) is not available – recording is paused.')));
     if (sys && sys.storage_low) items.push(el('p', { class: 'errorText' }, tr('The storage is almost full and only recordings around protected events are left. Protect fewer events, keep recordings for a shorter time or free space.')));
+    if (sys && sys.db_ok === false) items.push(el('p', { class: 'errorText' }, tr('Events, settings and logins cannot be saved – the disk with ArgusSen\'s database is probably full.')));
     if (sys && sys.ai_note === 'experimental') items.push(el('p', { class: 'hint do' }, tr('The built-in AI is experimental on this machine (ARM, e.g. Raspberry Pi) and may be slow.')));
-    if (sys && sys.storage_local) items.push(el('p', { class: 'errorText' }, tr('The NAS is not responding – recording to the local disk ({gb} GB free). Recordings are moved to the NAS when it is back.', { gb: Math.round(sys.nas.free_gb || 0) })));
+    if (sys && sys.storage_local) items.push(el('p', { class: 'errorText' }, tr('The storage is not responding – recording to the local disk ({gb} GB free). Recordings are moved when it is back.', { gb: Math.round(sys.nas.free_gb || 0) })));
     if (sys) {
       const own = sys.argussen || {};
       // with a limit, the ring shows ArgusSen's use of it; otherwise how full the disk/NAS is
       const storageRing = own.max_gb > 0 && own.used_gb >= 0
-        ? ring('ArgusSen', Math.min(100, 100 * own.used_gb / own.max_gb), '#5CC8BB')
-        : ring(S.ha || S.standalone ? tr('Storage') : 'NAS', sys.nas.used_pct || 0, '#5CC8BB');
-      items.push(el('div', { class: 'rings' }, ring('CPU', sys.cpu_pct, '#3DBE6B'), ring('RAM', sys.mem_pct, '#3DBE6B'), storageRing));
+        ? ring('ArgusSen', Math.min(100, 100 * own.used_gb / own.max_gb), '#5CC8BB', 'store')
+        : ring(S.ha || S.standalone ? tr('Storage') : 'NAS', sys.nas.used_pct || 0, '#5CC8BB', 'store');
+      const gpu = sys.ai_device && sys.ai_device.gpu && sys.ai_device.busy_pct >= 0; // the AI's use of the graphics chip
+      items.push(el('div', { class: 'rings' + (gpu ? ' four' : '') }, ring('CPU', sys.cpu_pct, '#3DBE6B'), ring('RAM', sys.mem_pct, '#3DBE6B'), gpu ? ring('GPU', sys.ai_device.busy_pct, '#3DBE6B') : null, storageRing));
       // as a Home Assistant app: the rings show the app's own use (not the whole machine)
       if (sys.app) items.push(el('p', { class: 'hint', style: 'text-align:center' }, tr('The app uses: CPU {cpu} % · RAM {mem} of {limit}', {
         cpu: (Math.round(sys.cpu_pct * 10) / 10).toString().replace('.', ','),
         mem: sys.app.mem_mb >= 1000 ? (sys.app.mem_mb / 1000).toFixed(2).replace('.', ',') + ' GB' : sys.app.mem_mb + ' MB',
         limit: (sys.app.mem_limit_mb / 1000).toFixed(2).replace('.', ',') + ' GB' })));
+      const ai = aiRunsOn(sys.ai_device);
+      if (ai) { ai.style.textAlign = 'center'; items.push(ai); }
     }
     // the home mode tells whether the family is home: administrators only (the server refuses the others)
     if (admin) try {
       const m = await api('/api/mode');
       const names = m.events_off.map(camName).join(', ');
-      items.push(el('div', { class: 'camRow' }, el('span', { class: 'dot', style: 'background:' + (m.home ? '#F59A3C' : '#5CC8BB') }),
+      items.push(el('div', { class: 'camRow' }, el('span', { class: 'dot', style: 'background:' + (m.home ? 'var(--mode-home, #F59A3C)' : 'var(--mode-away, #5CC8BB)') }),
         el('b', {}, m.home ? tr('Home') : tr('Away')), el('span', {}, m.home ? (names ? tr('no events: {names}', { names: names }) : tr('all cameras active')) : tr('all cameras active'))));
     } catch (e) { /* */ }
     items.push(el('h2', { class: 'small' }, tr('Cameras')));
     const source = (d && d.cameras) || cams || [];
     for (const c of source) {
       const on = d ? c.sub_ok : c.online;
-      const info = d ? (c.sub_ok && c.main_ok ? tr('recording') : c.sub_ok ? tr('SD only – {f}', { f: c.main_error ? tr(c.main_error) : tr('HD missing') }) : (c.sub_error || tr('no signal'))) : (on ? tr('online') : tr('no signal'));
-      items.push(el('div', { class: 'camRow' }, el('span', { class: 'dot' + (on ? '' : ' off') }), el('b', {}, c.name), el('span', {}, info)));
+      const info = d ? (c.sub_ok && c.main_ok ? recordingVia(c) : c.sub_ok ? tr('SD only – {f}', { f: c.main_error ? tr(c.main_error) : tr('HD missing') }) : (c.sub_error || tr('no signal'))) : (on ? tr('online') : tr('no signal'));
+      const sound = c.sound === 'on' ? ' · ' + tr('with sound') : c.sound === 'none' ? ' · ' + tr('sound on, but the camera sends none') : '';
+      items.push(el('div', { class: 'camRow' }, el('span', { class: 'dot' + (on ? '' : ' off') }), el('b', {}, c.name), el('span', {}, info + sound)));
     }
     if (sys) {
       const own = sys.argussen || {};
@@ -1747,13 +1987,13 @@ SCREENS.status = (root, p, ctx) => {
   }, 5000);
 };
 SCREENS.log = (root, p, ctx) => {
-  const KIND_COLOURS = { error: '#D63A2C', ok: '#3DBE6B', alarm: '#F59A3C', user: '#C8C8C8', info: '#5CC8BB' };
+  const KIND_COLOURS = { error: 'var(--k-error, #D63A2C)', ok: 'var(--k-ok, #3DBE6B)', alarm: 'var(--k-alarm, #F59A3C)', user: 'var(--k-user, #C8C8C8)', info: 'var(--k-info, #5CC8BB)' };
   const filter = el('input', { type: 'search', placeholder: tr('Filter (camera, text, error …)'), 'aria-label': tr('Filter') });
   const list = el('div');
   const moreBtn = el('button', { type: 'button', class: 'moreBtn', hidden: true }, tr('Load older'));
   root.append(topBar(tr('Log'), { back: true }), el('div', { class: 'filters' }, el('label', { class: 'search', html: ICON.search }, filter)),
     el('div', { class: 'page' }, list, moreBtn));
-  let lines = [];
+  let lines = [], drawnQ = null; // drawnQ: the filter text the list is drawn for
   const row = (l) => el('div', { class: 'logRow' },
     el('span', { class: 'dot', style: 'background:' + (KIND_COLOURS[l.kind] || KIND_COLOURS.info) }),
     el('div', { class: 'logText' },
@@ -1764,15 +2004,17 @@ SCREENS.log = (root, p, ctx) => {
     const from = more && lines.length ? '&before=' + lines[lines.length - 1].id : '';
     try {
       const newItems = await api('/api/log?limit=200&q=' + q + from);
+      if (!more && drawnQ === q && lines.length === newItems.length && (!lines.length || lines[0].id === newItems[0].id)) return; // nothing new
+      drawnQ = q;
       lines = more ? lines.concat(newItems) : newItems;
       list.replaceChildren(...(lines.length ? lines.map(row) : [el('p', { class: 'empty' }, tr('No lines'))]));
       moreBtn.hidden = newItems.length < 200;
-    } catch (e) { list.replaceChildren(el('p', { class: 'errorText' }, e.message)); }
+    } catch (e) { drawnQ = null; list.replaceChildren(el('p', { class: 'errorText' }, e.message)); }
   }
   let t = null;
   filter.oninput = () => { clearTimeout(t); t = setTimeout(() => fetchLog(false), 300); };
   moreBtn.onclick = () => fetchLog(true);
-  interval(ctx, () => { if (!filter.value) fetchLog(false); }, 10000);
+  interval(ctx, () => { if (!filter.value && lines.length <= 200) fetchLog(false); }, 10000); // older lines loaded: leave them
 };
 function uptime(s) { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? tr('{d} d {h} h', { d, h }) : h ? tr('{h} h {m} m', { h, m }) : tr('{m} min', { m }); }
 
@@ -1792,6 +2034,13 @@ const MENU_ICON = {
   network: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="8" rx="1.5"/><path d="M7 7h.01M12 11v5M5 20h14M12 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
   ha: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><circle cx="12" cy="14" r="2"/><path d="M12 16v4M12 12V9"/></svg>',
   ai: '<svg viewBox="0 0 24 24"><path d="M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/><path d="M19 3l.6 1.4L21 5l-1.4.6L19 7l-.6-1.4L17 5l1.4-.6z"/></svg>',
+  language: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 4 6 4 9s-1 6-4 9c-3-3-4-6-4-9s1-6 4-9z"/></svg>',
+  display: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/></svg>',
+  account: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg>',
+  app: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+  limit: '<svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>',
+  keep: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="1.5"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>',
+  remove: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',
   arrow: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
 };
@@ -1815,22 +2064,51 @@ function field(label, input, hint, important) {
   return el('label', { class: 'field' }, label, input, hint ? el('small', { class: important ? 'hint do' : 'hint' }, hint) : null);
 }
 
-SCREENS.settings = (root) => {
+// The settings: storage, users, general and the log as small tiles, then the cameras with their pictures and shortcuts to
+// what is changed most. On a phone the cameras are folded (one open at a time); p.cam = the camera last used, so Back
+// returns to it.
+// faultsNow: what is wrong right now (short texts) – a camera that may be switched off is not a fault
+function faultsNow(d) {
+  const sys = d.system;
+  return [
+    ...d.cameras.filter((c) => !(c.sub_ok && c.main_ok) && !camById(c.id).optional).map((c) => c.name),
+    sys.storage_ok === false || sys.storage_low || sys.storage_local ? tr('Storage') : '',
+    sys.ai_ok === false ? 'AI' : '',
+    sys.db_ok === false ? tr('Database') : '',
+  ].filter(Boolean);
+}
+SCREENS.settings = (root, p, ctx) => {
   const admin = S.user && S.user.admin;
-  const content = el('div', { class: 'content' });
+  const tiles = el('div', { class: 'setTiles' });
+  const content = el('div', { class: 'content' }, tiles);
   root.append(topBar(tr('Settings')), el('div', { class: 'page' }, content));
-  if (admin) {
-    content.append(
-      menuRow(MENU_ICON.userList, tr('Users'), tr('Create users, camera access, passwords'), () => go('set_users')),
-      menuRow(MENU_ICON.cameras, tr('Cameras'), tr('Add and edit cameras, motion and AI'), () => go('set_cameras')));
-    if (S.ha || S.standalone) content.append(menuRow(MENU_ICON.storage, tr('Storage'), tr('Where recordings are stored'), () => go('set_storage')));
+  const general = menuRow(MENU_ICON.general, tr('General'), tr(themeNow()[1]), () => go('set_general'));
+  if (!admin) { tiles.append(general); return; }
+  const fill = (row, load) => load().then((t) => { if (t) $('small', row).textContent = t; }).catch(() => {}); // the short text stays
+  const users = menuRow(MENU_ICON.userList, tr('Users'), tr('Create users, camera access, passwords'), () => go('set_users'));
+  fill(users, async () => (await api('/api/admin/users')).map((u) => u.name).join(', '));
+  if (S.ha || S.standalone) {
+    const storage = menuRow(MENU_ICON.storage, tr('Storage'), tr('Where recordings are stored'), () => go('set_storage'));
+    fill(storage, async () => {
+      const sys = (await api('/api/status')).system, own = sys.argussen || {};
+      const pct = own.max_gb > 0 && own.used_gb >= 0 ? Math.min(100, 100 * own.used_gb / own.max_gb) : sys.nas.used_pct; // as the ring in Status
+      return pct >= 0 ? tr('{p} % used', { p: Math.round(pct) }) : '';
+    });
+    tiles.append(storage);
   }
-  content.append(menuRow(MENU_ICON.general, tr('General'), tr('Display, my account, app version'), () => go('set_general')));
-  if (admin) content.append(menuRow(MENU_ICON.log, tr('Log'), tr('Everything ArgusSen has done'), () => go('log')));
+  const log = menuRow(MENU_ICON.log, tr('Log'), ' ', () => go('log'));
+  interval(ctx, async () => {
+    let faults;
+    try { faults = faultsNow(await api('/api/status')); } catch (e) { faults = [e.message]; }
+    $('small', log).replaceChildren(el('span', { class: 'health' + (faults.length ? ' bad' : ''), html: faults.length ? ICON.warning : ICON.check }), faults.length ? faults.join(', ') : tr('Runs without errors'));
+    log.title = faults.join('\n');
+  }, 10000);
+  tiles.append(users, general, log);
+  camerasUI(content, p, ctx);
 };
 
 // ---------- storage (Home Assistant version only) ----------
-// How long recordings are kept, and the space it will take (from the cameras' real file sizes).
+// limit: the most space ArgusSen may take; keep: how long recordings are kept, and the space it will take (from the cameras' real file sizes).
 function retentionBox(d, gb) {
   const rt = d.retention || { sub_days: 14, main_hours: 24, event_days: 30 };
   const sub = camInput(rt.sub_days, { inputmode: 'numeric' });
@@ -1874,7 +2152,6 @@ function retentionBox(d, gb) {
     ? (maxGB > 0 ? tr('ArgusSen uses {used} of {max}.', { used: gb(d.used_gb), max: gb(maxGB) }) : tr('ArgusSen uses {used}.', { used: gb(d.used_gb) }))
     : '');
   const limitBox = el('div', { style: 'display:flex;flex-direction:column;gap:10px' },
-    el('h2', { class: 'small' }, tr('Most space for ArgusSen')),
     field(tr('Limit in GB'), limit, tr('Empty = no limit. When the recordings take more, the oldest are deleted first – never those around protected events.'), true),
     usedText,
     saveButton(tr('Save'), limitStatus, async () => {
@@ -1898,9 +2175,7 @@ function retentionBox(d, gb) {
     };
     again(0);
   }
-  return el('div', { style: 'margin-top:16px;display:flex;flex-direction:column;gap:10px' },
-    limitBox,
-    el('h2', { class: 'small', style: 'margin-top:8px' }, tr('Keep recordings')), defText,
+  return { limit: limitBox, keep: el('div', { style: 'display:flex;flex-direction:column;gap:10px' }, defText,
     el('div', { class: 'to' }, field(tr('Days of 24/7 (SD)'), sub), field(tr('Hours of full resolution (HD)'), main)),
     field(tr('Days of events'), evd, tr('Events keep their HD video. Protected events are never deleted.')),
     est,
@@ -1908,12 +2183,11 @@ function retentionBox(d, gb) {
     saveButton(tr('Save'), status, async () => {
       const r = await api('/api/admin/retention', { method: 'PUT', body: { sub_days: +sub.value, main_hours: +main.value, event_days: +evd.value } });
       showEst(r.estimate_gb || 0); showDefault(r.retention_default);
-    }), status, resetBtn);
+    }), status, resetBtn) };
 }
 
-SCREENS.set_storage = (root) => {
-  const content = el('div', { class: 'content' });
-  root.append(topBar(tr('Storage'), { back: true }), el('div', { class: 'page' }, content));
+SCREENS.set_storage = (root, p) => {
+  const content = tilePage(root, tr('Storage'));
   const status = el('p', { class: 'errorText', role: 'alert' });
   const gb = (x) => x >= 1000 ? (x / 1000).toFixed(1).replace('.', ',') + ' TB' : Math.round(x) + ' GB';
   const shown = async () => {
@@ -1951,36 +2225,123 @@ SCREENS.set_storage = (root) => {
         status.className = 'errorText'; status.textContent = tr('ArgusSen is not responding yet – reload the page in a moment.');
       } catch (e) { status.className = 'errorText'; status.textContent = e.message; saveBtn.disabled = false; }
     };
-    if (!S.ha) { // the standalone server: the folder is a Docker volume, chosen outside ArgusSen
-      content.replaceChildren(el('div', { style: 'display:flex;flex-direction:column;gap:6px' }, ...row),
-        el('p', { class: 'hint do' }, tr('The recordings are stored in the folder that is mapped to /recordings (docker-compose.yml) – for example a NAS share mounted on the machine.')),
-        retentionBox(d, gb));
-      return;
+    const cur = d.places.find((x) => x.current), box = retentionBox(d, gb), rows = el('div', { style: 'display:flex;flex-direction:column;gap:6px' }, ...row);
+    const words = (x) => {
+      const rt = x.retention || {};
+      tiles.say('limit', x.max_gb > 0 ? gb(x.max_gb) : tr('No limit'));
+      tiles.say('keep', tr('SD {sub} days, HD {main} hours, events {ev} days', { sub: rt.sub_days, main: rt.main_hours, ev: rt.event_days }));
+    };
+    const tiles = tileMenu(p, async () => { try { words(await api('/api/admin/storage')); } catch (e) { /* the old words stay */ } });
+    const where = [MENU_ICON.storage, tr('Location'), cur ? tr('{free} free of {total}', { free: gb(cur.free_gb), total: gb(cur.total_gb) }) : ''];
+    if (!S.ha) { // the standalone server: the folder is a Docker volume or a folder on the machine, chosen outside ArgusSen
+      tiles.add('place', ...where, rows, el('p', { class: p.first ? 'hint' : 'hint do' }, tr('The recordings are stored in this folder. It is changed outside ArgusSen: in docker-compose.yml (/recordings) or in /etc/argussen.env – for example to a NAS share mounted on the machine.')));
+    } else {
+      tiles.add('place', ...where, d.ok ? el('p', { class: 'hint lead' }, tr('Choose where new recordings are stored.')) : null, rows,
+        el('p', { class: 'hint do' }, tr('Network drives (NAS) and USB drives are added in Home Assistant: Settings → System → Storage → Add storage, with usage "Media" (a USB drive as type "Local disk"). Recordings are stored in the folder "argus" on the drive.')),
+        saveBtn, status);
     }
-    content.replaceChildren(
-      d.ok ? el('p', { class: 'hint lead' }, tr('Choose where new recordings are stored.'))
-        : el('p', { class: 'errorText' }, tr('The storage is not available – recording is paused until the drive is back.')),
-      el('div', { style: 'display:flex;flex-direction:column;gap:6px' }, ...row),
-      el('p', { class: 'hint do' }, tr('Network drives (NAS) and USB drives are added in Home Assistant: Settings → System → Storage → Add storage, with usage "Media" (a USB drive as type "Local disk"). Recordings are stored in the folder "argus" on the drive.')),
-      saveBtn, status, retentionBox(d, gb));
+    tiles.add('limit', MENU_ICON.limit, tr('Most space for ArgusSen'), '', box.limit);
+    tiles.add('keep', MENU_ICON.keep, tr('Keep recordings'), '', box.keep);
+    words(d);
+    content.replaceChildren(...[p.first ? firstStep(2, tr('Check where the recordings are stored and how long they are kept – the default is fine to start with.')) : null,
+      S.ha && !d.ok ? el('p', { class: 'errorText' }, tr('The storage is not available – recording is paused until the drive is back.')) : null, tiles.grid,
+      p.first ? el('button', { type: 'button', class: 'btn green', onclick: () => go('set_cam_conn', { first: true }) }, tr('Next: find your cameras')) : null].filter(Boolean));
+    tiles.start();
   };
   shown();
 };
 
-// cardify: a heading and what follows it become one card (section.setCard). A PC shows the cards in a grid of columns
-// (the switches sit next to their text instead of 1500 px away); on a phone the cards are invisible (display: contents).
-function cardify(content) {
-  let card = null;
-  for (const n of [...content.children]) {
-    if (n.tagName === 'H2') { card = el('section', { class: 'setCard' }); content.insertBefore(card, n); }
-    if (card) card.append(n);
-  }
-  content.classList.add('setGrid');
+// tileMenu: a page of settings as small tiles (like the settings page); the one pressed shows its settings below. p.tile remembers it for Back.
+// add(key, icon, title, small text, …content) makes a tile. The content can also be a function that fills the card: it is called every time
+// the tile is opened, so it never works with old values. link() makes a tile that goes to a page of its own.
+// say(key, text) changes a tile's small text, show(key, on) hides it or not. changed is called after a Save in one of the cards.
+function tileMenu(p, changed) {
+  const grid = el('div', { class: 'setTiles tileMenu' }), all = {};
+  let shown = null;
+  const open = (key) => {
+    if (key === shown) return;
+    p.tile = shown = key;
+    for (const [k, t] of Object.entries(all)) {
+      t.button.classList.toggle('selected', k === key); t.button.setAttribute('aria-expanded', k === key ? 'true' : 'false'); t.card.hidden = k !== key;
+    }
+    if (all[key].fill) { all[key].card.replaceChildren(); all[key].fill(all[key].card); }
+  };
+  if (changed) grid.addEventListener('saved', changed);
+  return { grid, open,
+    add(key, icon, title, small, ...content) {
+      const card = el('section', { class: 'setCard', id: 'tile-' + encodeURIComponent(key), 'aria-label': title, hidden: true });
+      const button = menuRow(icon, title, small || ' ', () => open(key));
+      button.setAttribute('aria-controls', card.id); button.setAttribute('aria-expanded', 'false');
+      const fill = typeof content[0] === 'function' ? content[0] : null;
+      if (!fill) card.append(...content.filter(Boolean));
+      all[key] = { button, card, fill };
+      grid.append(button, card);
+    },
+    link(icon, title, small, onclick) { const b = menuRow(icon, title, small || ' ', onclick); b.classList.add('goes'); grid.append(b); },
+    // the tile that was open last, or the first one
+    start() { open(all[p.tile] ? p.tile : Object.keys(all)[0]); },
+    show(key, on = true) { all[key].button.hidden = !on; },
+    say(key, text) { if (all[key]) $('small', all[key].button).textContent = text; } };
 }
+const tilePage = (root, title, ...content) => { const c = el('div', { class: 'content tiled' }, ...content); root.append(topBar(title, { back: true }), el('div', { class: 'page' }, c)); return c; };
 
-SCREENS.set_general = (root) => {
-  const content = el('div', { class: 'content' });
-  root.append(topBar(tr('General'), { back: true }), el('div', { class: 'page' }, content));
+// aiRunsOn: a line about the graphics chip, or nothing when the AI simply uses the processor
+const aiRunsOn = (d) => !d ? null
+  : d.gpu ? el('p', { class: 'hint' }, tr('The AI runs on the graphics chip: {name}', { name: d.name }) + (d.mem_mb ? ' · RAM ' + d.mem_mb + ' MB' : ''))
+    : d.note === 'preparing' ? el('p', { class: 'hint do' }, tr('The graphics chip is being made ready – this can take some minutes. Until then the AI runs on the processor.'))
+      : d.note ? el('p', { class: 'errorText' }, tr('The AI should use the graphics chip, but runs on the processor: {why}', { why: d.note })) : null;
+// aiTile: which AI finds the objects – none, the built-in one (also on the graphics chip) or a server of the user's own
+function aiTile(ctx, tiles) {
+  const rest = el('div', { style: 'display:flex;flex-direction:column;gap:8px' }), line = el('div'), err = el('p', { class: 'errorText', role: 'alert' });
+  let shown = '', busy = false;
+  const send = async (body) => {
+    busy = true; err.textContent = '';
+    try { draw(await api('/api/admin/ai', { method: 'PUT', body })); } catch (e) { err.textContent = e.message; shown = ''; }
+    busy = false;
+  };
+  const kind = el('select', { class: 'select', 'aria-label': 'AI', onchange: () => {
+    if (kind.value !== 'external') { send({ mode: kind.value }); return; }
+    shown = 'external?'; ask(address.value); line.replaceChildren(); // nothing changes until the address is saved
+  } });
+  const address = el('input', { type: 'url', placeholder: 'http://192.168.1.10:32168', autocomplete: 'off' });
+  const ask = (url) => {
+    address.value = url || '';
+    rest.replaceChildren(el('form', { style: 'display:flex;flex-direction:column;gap:6px', onsubmit: (e) => { e.preventDefault(); send({ mode: 'external', url: address.value }); } },
+      field(tr("The AI server's address"), address, tr('Blue Onyx, CodeProject.AI or another server with the same API, e.g. http://192.168.1.10:32168')),
+      el('button', { type: 'submit', class: 'btn green' }, tr('Save'))));
+  };
+  const draw = (o) => {
+    const now = [o.mode, o.url, o.gpu, o.chip].join();
+    if (now !== shown) {
+      shown = now;
+      kind.replaceChildren(...[['none', 'No AI – events come from motion'], ['builtin', 'Built-in AI'], ['external', 'My own AI server']]
+        .filter(([v]) => v !== 'builtin' || o.can_builtin || o.mode === v).map(([v, t]) => el('option', { value: v }, tr(t))));
+      kind.value = o.mode;
+      if (o.mode === 'external') ask(o.url);
+      else if (o.mode === 'builtin') {
+        const chip = toggleButton(tr('AI on the graphics chip'), tr("An Intel graphics chip (5th generation or newer) does the AI's work, and the processor is almost free of it. The first time, 170–230 MB are downloaded; it takes up to 600 MB on the disk."), o.gpu, (t) => send({ gpu: t }));
+        chip.disabled = !o.chip && !o.gpu;
+        rest.replaceChildren(el('p', { class: 'hint' }, tr('Finds people, cars, vans and bicycles. The first time, the model is downloaded (27 MB).')), chip);
+      } else rest.replaceChildren();
+      address.value = o.url || '';
+      tiles.say('ai', kind.selectedOptions[0].textContent);
+      tiles.show('ai');
+    }
+    line.replaceChildren(...(o.mode !== 'builtin' ? [] : [
+      !o.device ? el('p', { class: 'hint do' }, tr('The AI is starting …')) : (o.gpu && aiRunsOn(o.device)) || el('p', { class: 'hint' }, tr('The AI is running')),
+      !o.chip && !o.gpu ? el('p', { class: 'hint' }, tr('No Intel graphics chip was found that ArgusSen can use. In Docker, a container or a virtual machine, it must first be given access to the chip – see the guide.')) : null].filter(Boolean)));
+  };
+  tiles.add('ai', MENU_ICON.ai, 'AI', '', kind, rest, line, err);
+  tiles.show('ai', false); // until the server has answered; an older one has nothing to choose
+  interval(ctx, async () => {
+    if (busy || shown === 'external?') return;
+    const o = await api('/api/admin/ai').catch(() => null); // an older server: no card
+    if (o && !busy && shown !== 'external?') draw(o);
+  }, 3000);
+}
+SCREENS.set_general = (root, p, ctx) => {
+  const tiles = tileMenu(p), admin = S.user && S.user.admin;
+  tilePage(root, tr('General'), tiles.grid);
   // language – the page is reloaded so everything is drawn in the new language
   const langs = Object.entries(LANG_NAMES).filter(([k]) => k !== 'auto');
   const deviceSelect = el('select', { class: 'select', 'aria-label': tr('Language on this device') },
@@ -1988,11 +2349,13 @@ SCREENS.set_general = (root) => {
     ...langs.map(([k, n]) => el('option', { value: k }, n)));
   deviceSelect.value = load('language', 'auto');
   deviceSelect.onchange = () => { save('language', deviceSelect.value); location.reload(); };
-  if (S.user && S.user.admin) {
+  const languageTile = (...first) => tiles.add('language', MENU_ICON.language, tr('Language'), LANG_NAMES[langCode(deviceSelect.value)], ...first,
+    el('h2', { class: 'small' }, tr('Language in the app on this device')), deviceSelect);
+  if (admin) {
     // ArgusSen's own language: the app, the log and the names in Home Assistant
     const appSelect = el('select', { class: 'select', 'aria-label': tr('Language'), disabled: true });
     const langErr = el('p', { class: 'errorText', role: 'alert' });
-    content.append(el('h2', { class: 'small' }, tr('Language in Home Assistant and the log')), appSelect,
+    languageTile(el('h2', { class: 'small' }, tr('Language in Home Assistant and the log')), appSelect,
       el('p', { class: 'hint' }, tr('The names of the entities in Home Assistant and the log – and the app\'s language on devices set to “Same as ArgusSen”.')), langErr);
     api('/api/language').then((l) => {
       const autoName = LANG_NAMES[l.auto] || l.auto;
@@ -2007,41 +2370,26 @@ SCREENS.set_general = (root) => {
         save('serverLanguage', l.language); save('language', 'auto'); location.reload();
       } catch (e) { langErr.textContent = e.message; appSelect.disabled = false; }
     };
-    content.append(el('h2', { class: 'small', style: 'margin-top:8px' }, tr('Language in the app on this device')), deviceSelect);
+    aiTile(ctx, tiles);
     // camera images to Home Assistant (MQTT): everybody with access to the MQTT broker can read them
     const haImg = el('div');
-    content.append(el('h2', { class: 'small', style: 'margin-top:8px' }, 'Home Assistant'), haImg);
+    tiles.add('ha', MENU_ICON.ha, 'Home Assistant', tr('Camera images'), haImg);
     api('/api/admin/ha').then((o) => haImg.replaceChildren(toggleButton(tr('Camera images in Home Assistant'),
       tr('A still image of each camera and the latest event are sent via MQTT. Everybody with access to the MQTT broker can see them.'), o.images,
       async (t) => { try { await api('/api/admin/ha', { method: 'PUT', body: { images: t } }); } catch (e) { alert(e.message); } }))).catch(() => {});
-    // the night model (only when the server has one): much CPU while there is motion in the dark
-    const nightAI = el('div');
-    content.append(nightAI);
-    api('/api/admin/ai').then((o) => {
-      if (!o.night_available) return;
-      nightAI.replaceChildren(el('h2', { class: 'small', style: 'margin-top:8px' }, 'AI'), toggleButton(tr('AI model for the night'),
-        tr('A bigger model for infrared pictures: finds more people in the dark, but uses much more CPU while there is motion. Off = the day model is used day and night.'), o.night,
-        async (t) => { try { await api('/api/admin/ai', { method: 'PUT', body: { night: t } }); } catch (e) { alert(e.message); } }));
-    }).catch(() => {});
   } else {
-    content.append(el('h2', { class: 'small' }, tr('Language in the app on this device')), deviceSelect);
+    languageTile();
   }
   const opt = (camKey) => (until) => { S.opt[camKey] = until; save('opt', S.opt); };
-  content.append(el('h2', { class: 'small', style: 'margin-top:8px' }, tr('Display (this device)')),
+  const themeSelect = el('select', { class: 'select', onchange: () => { S.opt.theme = themeSelect.value; save('opt', S.opt); applyTheme(); tiles.say('display', tr(themeNow()[1])); } },
+    ...THEMES.map(([v, name]) => el('option', { value: v }, tr(name))));
+  themeSelect.value = themeNow()[0];
+  tiles.add('display', MENU_ICON.display, tr('Display'), tr(themeNow()[1]), el('h2', { class: 'small' }, tr('Display (this device)')), field(tr('Theme'), themeSelect),
     toggleButton(tr('Show yellow boxes on events'), tr('Frame around person, car … in images'), S.opt.boxes, opt('boxes')),
     toggleButton(tr('Show boxes in live view'), tr('Draws AI detections on top of the live video'), S.opt.liveBoxes, opt('liveBoxes')),
+    toggleButton(tr('The Live page as video'), tr('Off = a still picture every 1.5–3 seconds, which uses less data'), S.opt.liveVideo, opt('liveVideo')),
     toggleButton(tr('Events in SD on mobile data'), tr('Starts faster and uses less data – tap HD for full resolution'), S.opt.mobileSD, opt('mobileSD')),
     toggleButton(tr('Events as a time axis'), tr('On a PC: the events along a time axis down the middle. Off = the classic list.'), S.opt.timeAxis, opt('timeAxis')));
-  // the order of the cameras: one's own (made by moving them in the overview) or the default
-  const orderBox = el('div', { style: 'display:flex;flex-direction:column;gap:6px' });
-  const drawOrder = (own) => orderBox.replaceChildren(el('p', { class: 'hint' }, own ? tr('You use your own order of the cameras.')
-    : tr('Hold a camera in the overview and drag it to put the cameras in your own order (only for you).')),
-  own ? el('button', { type: 'button', class: 'btn grey', onclick: async () => {
-    try { await api('/api/me/order', { method: 'PUT', body: { ids: [] } }); drawOrder(false); fetchCameras(); } catch (e) { alert(e.message); }
-  } }, tr('Use the default order')) : null);
-  content.append(el('h2', { class: 'small', style: 'margin-top:8px' }, tr('Camera order')), orderBox);
-  drawOrder(false);
-  api('/api/me').then((m) => drawOrder(!!m.own_order)).catch(() => {});
   const errorText = el('p', { class: 'errorText', role: 'alert' });
   const oldPw = el('input', { type: 'password', autocomplete: 'current-password' });
   const fresh = el('input', { type: 'password', autocomplete: 'new-password' });
@@ -2052,58 +2400,83 @@ SCREENS.set_general = (root) => {
     if (fresh.value !== fresh2.value) { errorText.textContent = tr('The two new passwords do not match'); return; }
     try {
       await api('/api/password', { method: 'POST', body: { old: oldPw.value, new: fresh.value }, noLogout: true });
-      errorText.className = 'ok'; errorText.textContent = tr('Password changed. Other phones have been logged out.');
+      errorText.className = 'ok'; errorText.textContent = tr('Password changed. Other devices have been logged out.');
       oldPw.value = fresh.value = fresh2.value = '';
     } catch (e) { errorText.textContent = e.message; }
   } },
   field(tr('Current password'), oldPw), field(tr('New password (at least 8 characters)'), fresh), field(tr('New password again'), fresh2),
   errorText, el('button', { type: 'submit', class: 'btn green' }, tr('Save new password')));
-  if (S.ha) content.append(el('h2', { class: 'small', style: 'margin-top:8px' }, tr('My account') + ' · ' + (S.user ? S.user.name : '')),
-    el('p', { class: 'hint' }, tr('You are logged in through Home Assistant.')));
-  else content.append(el('h2', { class: 'small', style: 'margin-top:8px' }, tr('My account') + ' · ' + (S.user ? S.user.name : '')),
-    el('div', { class: 'to' },
+  const account = (...c) => tiles.add('account', MENU_ICON.account, tr('My account'), S.user ? S.user.name : '', ...c);
+  if (S.ha) account(el('p', { class: 'hint' }, tr('You are logged in through Home Assistant.')));
+  else account(el('div', { class: 'to' },
       el('button', { type: 'button', class: 'btn grey', onclick: () => { form.hidden = !form.hidden; } }, tr('Change password')),
       el('button', { type: 'button', class: 'btn grey', onclick: () => logout(false) }, tr('Log out'))),
     form);
-  content.append(
-    el('h2', { class: 'small', style: 'margin-top:8px' }, tr('App')),
-    el('p', { class: 'hint' }, tr('Version') + ' ' + (NATIVE ? NATIVE.versionName() : 'web') + (S.ha ? '' : ' · server ' + S.server.replace(/^https?:\/\//, ''))),
-    el('button', { type: 'button', class: 'btn grey', onclick: () => checkVersion(true) }, tr('Check for update')));
-  cardify(content);
+  aboutTile(tiles);
+  tiles.start();
 };
 
-// ---------- users ----------
-SCREENS.set_users = (root, p, ctx) => {
-  const list = el('div', { style: 'display:flex;flex-direction:column;gap:6px' });
-  root.append(topBar(tr('Users'), { back: true }), el('div', { class: 'page' }, el('div', { class: 'content' },
-    el('button', { type: 'button', class: 'btn green', html: MENU_ICON.plus + tr('Add user'), onclick: () => go('set_user', {}) }), list)));
-  (async () => {
+function aboutTile(tiles) {
+  const row = (name, value) => el('div', { class: 'aboutRow' }, el('span', {}, name), el('b', {}, value));
+  const link = (name, url) => el('a', { class: 'btn grey', href: url, target: '_blank', rel: 'noopener' }, name);
+  const repo = 'https://github.com/ArgusSen/argussen', doc = repo + '/blob/main/';
+  const version = el('b', {}, '…'), said = el('p', { class: 'hint', role: 'status' });
+  const check = async () => {
+    checkVersion(true); // the Android app itself
+    said.className = 'hint'; said.textContent = '…';
     try {
-      const [us] = await Promise.all([api('/api/admin/users'), fetchCameras()]);
-      // as Home Assistant app: what new HA users may see (administrators always see everything)
-      const haBox = S.ha ? el('div', { style: 'margin-top:12px;display:flex;flex-direction:column;gap:6px' }) : null;
-      if (S.ha) {
-        try {
-          const o = await api('/api/admin/ha');
-          if (o.non_admins !== undefined) {
-            const warn = el('p', { class: 'hint do' }, tr('Every Home Assistant user can see ArgusSen in the sidebar. Only switch this on if they may use it – they then see the cameras chosen for them here (none at first, unless "New Home Assistant users see all cameras" is on).'));
-            haBox.append(toggleButton(tr('Home Assistant users who are not administrators may use ArgusSen'),
-              tr('Off: they only see "ArgusSen is only for administrators" in the sidebar.'), o.non_admins,
-              async (on) => {
-                if (on && !confirm(tr('Give Home Assistant users who are not administrators access to ArgusSen?') + '\n\n' + warn.textContent)) { go('set_users', {}, true); return; }
-                try { await api('/api/admin/ha', { method: 'PUT', body: { non_admins: on } }); } catch (e) { alert(e.message); }
-              }), warn);
-          }
-          haBox.append(toggleButton(tr('New Home Assistant users see all cameras'),
-            tr('Otherwise they see no cameras until you choose some here. Home Assistant administrators always see all.'), o.all_cams,
-            async (t) => { try { await api('/api/admin/ha', { method: 'PUT', body: { all_cams: t } }); } catch (e) { alert(e.message); } }));
-        } catch (e) { /* older server */ }
-      }
-      list.replaceChildren(...us.map((u) => menuRow(MENU_ICON.userList, u.name + (u.admin ? ' · admin' : '') + (u.ha ? ' · Home Assistant' : '') + (u.self ? ' (' + tr('you') + ')' : ''),
-        (u.cams.includes('*') ? tr('All cameras') : u.cams.length ? u.cams.map(camName).join(', ') : tr('No cameras')) + ' · ' + tr(u.devices === 1 ? '{n} device' : '{n} devices', { n: u.devices }),
-        () => go('set_user', { name: u.name }))), haBox);
-    } catch (e) { list.replaceChildren(el('p', { class: 'errorText' }, e.message)); }
-  })();
+      const v = await api('/api/latest');
+      said.className = v.newer ? 'hint do' : 'ok';
+      said.textContent = v.newer ? tr('New version {v} is ready', { v: v.latest }) : tr('You have the latest version');
+    } catch (e) { said.className = 'errorText'; said.textContent = tr('Could not check: {f}', { f: e.message }); }
+  };
+  tiles.add('app', MENU_ICON.app, tr('About'), 'ArgusSen', el('div', { class: 'aboutTop' }, el('span', { html: ICON.eye }),
+    el('div', {}, el('h2', {}, 'ArgusSen'), el('p', { class: 'hint' }, tr('A free, open-source video recorder for your own cameras.')))),
+  el('div', {}, el('div', { class: 'aboutRow' }, el('span', {}, tr('Version')), version),
+    NATIVE ? row(tr('The app on this phone'), NATIVE.versionName()) : null,
+    S.ha ? null : row(tr('Server'), S.server.replace(/^https?:\/\//, '')),
+    row(tr('License'), 'MIT'), row('Copyright', '© 2026 ArgusSen contributors')),
+  el('button', { type: 'button', class: 'btn grey', onclick: check }, tr('Check for update')), said,
+  el('div', { class: 'aboutLinks' }, link(tr("What's new"), doc + 'argussen/CHANGELOG.md'), link(tr('Documentation'), doc + 'argussen/DOCS.md'),
+    link(tr('Report a problem'), repo + '/issues'), link(tr('Source code'), repo),
+    link(tr('Licenses of included software'), doc + 'THIRD_PARTY_NOTICES.md'), link('argussen.com', 'https://argussen.com')),
+  el('p', { class: 'hint' }, tr('An independent project, not affiliated with Reolink or Home Assistant.')));
+  api('/api/me').then((m) => { version.textContent = m.version; tiles.say('app', tr('Version') + ' ' + m.version); }).catch(() => { version.textContent = '?'; });
+}
+
+// ---------- users ----------
+SCREENS.set_users = (root, p) => {
+  const content = tilePage(root, tr('Users'));
+  const draw = async () => {
+    let us;
+    try { [us] = await Promise.all([api('/api/admin/users'), fetchCameras()]); } catch (e) { content.replaceChildren(el('p', { class: 'errorText' }, e.message)); return; }
+    const tiles = tileMenu(p);
+    for (const u of us) tiles.add('u:' + u.name, MENU_ICON.account, u.name + (u.admin ? ' · admin' : '') + (u.ha ? ' · Home Assistant' : '') + (u.self ? ' (' + tr('you') + ')' : ''),
+      (u.cams.includes('*') ? tr('All cameras') : u.cams.length ? u.cams.map(camName).join(', ') : tr('No cameras')) + ' · ' + tr(u.devices === 1 ? '{n} device' : '{n} devices', { n: u.devices }),
+      (card) => userForm(card, u.name, draw));
+    tiles.add('new', MENU_ICON.plus, tr('Add user'), '', (card) => userForm(card, '', (name) => { p.tile = 'u:' + name; draw(); }));
+    // as Home Assistant app: what new HA users may see (administrators always see everything)
+    if (S.ha) tiles.add('ha', MENU_ICON.ha, 'Home Assistant', tr('Access for its users'), async (haBox) => {
+      try {
+        const o = await api('/api/admin/ha');
+        if (o.non_admins !== undefined) {
+          const warn = el('p', { class: 'hint do' }, tr('Every Home Assistant user can see ArgusSen in the sidebar. Only switch this on if they may use it – they then see the cameras chosen for them here (none at first, unless "New Home Assistant users see all cameras" is on).'));
+          haBox.append(toggleButton(tr('Home Assistant users who are not administrators may use ArgusSen'),
+            tr('Off: they only see "ArgusSen is only for administrators" in the sidebar.'), o.non_admins,
+            async (on) => {
+              if (on && !confirm(tr('Give Home Assistant users who are not administrators access to ArgusSen?') + '\n\n' + warn.textContent)) { draw(); return; }
+              try { await api('/api/admin/ha', { method: 'PUT', body: { non_admins: on } }); } catch (e) { alert(e.message); }
+            }), warn);
+        }
+        haBox.append(toggleButton(tr('New Home Assistant users see all cameras'),
+          tr('Otherwise they see no cameras until you choose some here. Home Assistant administrators always see all.'), o.all_cams,
+          async (t) => { try { await api('/api/admin/ha', { method: 'PUT', body: { all_cams: t } }); } catch (e) { alert(e.message); } }));
+      } catch (e) { haBox.append(el('p', { class: 'errorText' }, e.message)); }
+    });
+    content.replaceChildren(tiles.grid);
+    tiles.start();
+  };
+  draw();
 };
 
 // camera choices: "All cameras" + one choice per camera
@@ -2124,15 +2497,14 @@ function cameraPicker(selectedSet) {
 let CAMERA_LIST = [];
 const allCams = () => (CAMERA_LIST.length ? CAMERA_LIST : S.cams);
 
-SCREENS.set_user = (root, p) => {
-  const fresh = !p.name;
-  const content = el('div', { class: 'content' });
-  root.append(topBar(fresh ? tr('New user') : p.name, { back: true }), el('div', { class: 'page' }, content));
+// userForm: one user (name '' = a new one). done(name) is called when something was saved or deleted.
+function userForm(content, userName, done) {
+  const fresh = !userName;
   (async () => {
     let u = { name: '', admin: false, cams: [], self: false };
     try {
       CAMERA_LIST = await api('/api/admin/cameras');
-      if (!fresh) u = (await api('/api/admin/users')).find((x) => x.name === p.name) || u;
+      if (!fresh) u = (await api('/api/admin/users')).find((x) => x.name === userName) || u;
     } catch (e) { content.append(el('p', { class: 'errorText' }, e.message)); return; }
     const name = el('input', { type: 'text', autocapitalize: 'none', value: u.name });
     const pw = el('input', { type: 'password', autocomplete: 'new-password', placeholder: fresh ? '' : tr('Unchanged') });
@@ -2141,7 +2513,7 @@ SCREENS.set_user = (root, p) => {
     const status = el('p', { class: 'hint', role: 'status' });
     content.append(
       fresh ? field(tr('Username'), name) : null,
-      field(fresh ? tr('Password (at least 8 characters)') : tr('New password (empty = unchanged)'), pw, fresh ? null : u.ha ? tr('Only needed to log in from the ArgusSen phone app – in Home Assistant the user is already logged in.') : tr('The user\'s phones are logged out when the password changes')),
+      field(fresh ? tr('Password (at least 8 characters)') : tr('New password (empty = unchanged)'), pw, fresh ? null : u.ha ? tr('Only needed to log in outside Home Assistant (e.g. the integration on another Home Assistant) – in Home Assistant the user is already logged in.') : tr('The user\'s devices are logged out when the password changes')),
       u.self ? el('p', { class: 'hint do' }, tr('This is you – your own admin rights cannot be removed.')) :
         u.ha ? el('p', { class: 'hint' }, tr(u.admin ? 'Administrator in Home Assistant – admin rights are set in Home Assistant.' : 'Not an administrator in Home Assistant – admin rights are set in Home Assistant.')) :
         toggleButton(tr('Admin'), tr('Can edit cameras, users and settings'), admin, (t) => { admin = t; }),
@@ -2151,7 +2523,7 @@ SCREENS.set_user = (root, p) => {
         try {
           if (fresh) await api('/api/admin/users', { method: 'POST', body: { name: name.value.trim(), password: pw.value, admin, cams: kv.value() } });
           else await api('/api/admin/users/' + encodeURIComponent(u.name), { method: 'PUT', body: { admin: u.self || u.ha ? undefined : admin, cams: kv.value(), password: pw.value || undefined } });
-          back();
+          done(name.value.trim());
         } catch (e) { status.className = 'errorText'; status.textContent = e.message; }
       } }, fresh ? tr('Create user') : tr('Save')),
       status);
@@ -2162,52 +2534,66 @@ SCREENS.set_user = (root, p) => {
         } }, tr('Log out everywhere')),
         u.self ? null : el('button', { type: 'button', class: 'btn grey', onclick: async () => {
           if (!confirm(tr('Delete the user {name}?', { name: u.name }) + (u.ha ? '\n' + tr('A Home Assistant user comes back the next time it opens ArgusSen (with the cameras new Home Assistant users get). Remove the user in Home Assistant instead.') : ''))) return;
-          try { await api('/api/admin/users/' + encodeURIComponent(u.name), { method: 'DELETE' }); back(); } catch (e) { status.textContent = e.message; }
+          try { await api('/api/admin/users/' + encodeURIComponent(u.name), { method: 'DELETE' }); done(''); } catch (e) { status.textContent = e.message; }
         } }, tr('Delete user'))));
     }
   })();
-};
+}
 
 // ---------- cameras ----------
-SCREENS.set_cameras = (root) => {
-  const list = el('div', { style: 'display:flex;flex-direction:column;gap:6px' });
-  const orderBtn = el('button', { type: 'button', class: 'btn grey', hidden: true, onclick: () => orderMode() }, tr('Change order'));
-  root.append(topBar(tr('Cameras'), { back: true }), el('div', { class: 'page' }, el('div', { class: 'content' },
-    el('button', { type: 'button', class: 'btn green', html: MENU_ICON.plus + tr('Add camera'), onclick: () => go('set_cam_conn', {}) }), list, orderBtn)));
-  // the order is used everywhere (overview, live, timeline) and for all users
-  function orderMode() {
-    const ids = CAMERA_LIST.map((c) => c.id);
-    const status = el('p', { class: 'hint', role: 'status' });
-    const draw = () => list.replaceChildren(el('p', { class: 'hint do' }, tr('Move the cameras up or down, and press Save.')),
-      el('p', { class: 'hint' }, tr('This is the default order – for everybody who has not moved the cameras in their own overview.')),
-      ...ids.map((id, i) => {
-        const c = CAMERA_LIST.find((x) => x.id === id);
-        const move = (d) => { [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; draw(); };
-        return el('div', { class: 'camRow' }, el('b', { style: 'flex:1' }, c.name),
-          el('button', { type: 'button', class: 'btn grey orderBtn', disabled: i === 0, 'aria-label': tr('Move up'), onclick: () => move(-1) }, '↑'),
-          el('button', { type: 'button', class: 'btn grey orderBtn', disabled: i === ids.length - 1, 'aria-label': tr('Move down'), onclick: () => move(1) }, '↓'));
-      }),
-      saveButton(tr('Save'), status, async () => {
-        await api('/api/admin/cameras/order', { method: 'PUT', body: { ids } });
-        await fetchCameras();
-        go('set_cameras', {}, true);
-      }), status);
-    orderBtn.hidden = true;
-    draw();
-  }
+function camerasUI(content, p, ctx) {
+  const list = el('div', { class: 'camCards' });
+  const addButton = (cls) => el('button', { type: 'button', class: 'addCam' + cls, html: MENU_ICON.plus + tr('Add camera'), onclick: () => go('set_cam_conn', {}) });
+  content.append(el('div', { class: 'heading camsHead' }, el('h2', {}, tr('Cameras')), addButton(' small')), list);
+  const wide = matchMedia('(min-width: 800px)'); // a PC: every camera is open
+  const cards = [];
+  const showOpen = () => cards.forEach(([id, card, head]) => {
+    card.classList.toggle('open', p.cam === id);
+    if (wide.matches) head.removeAttribute('aria-expanded'); else head.setAttribute('aria-expanded', p.cam === id ? 'true' : 'false');
+  });
+  wide.addEventListener('change', showOpen);
+  ctx.cleanup.push(() => wide.removeEventListener('change', showOpen));
+  const cardOf = (c, st) => {
+    const status = !c.enabled ? tr('disabled') : c.sub_ok ? recordingVia(c) : (c.optional ? tr('switched off') : tr('no connection'));
+    const open = (screen, tile) => { p.cam = c.id; go(screen, { id: c.id, tile }); };
+    const img = el('img', { alt: '', style: rot(camById(c.id)), hidden: true });
+    if (c.sub_ok) loadImage(img, '/api/cams/' + c.id + '/snapshot.jpg').then((ok) => {
+      if (ctx === active) img.hidden = !ok; else if (img.dataset.blob) URL.revokeObjectURL(img.dataset.blob); // left meanwhile
+    });
+    ctx.cleanup.push(() => img.dataset.blob && URL.revokeObjectURL(img.dataset.blob));
+    const head = el('button', { type: 'button', class: 'camHead', onclick: () => {
+      if (wide.matches) { open('set_camera'); return; }
+      p.cam = p.cam === c.id ? null : c.id; showOpen();
+    } },
+    el('span', { class: 'camPic', html: MENU_ICON.cameras }, img),
+    el('span', { class: 'mt' }, el('b', {}, c.name), el('small', {},
+      el('span', { class: 'dot' + (c.sub_ok || !c.enabled || c.optional ? '' : ' off'), style: c.enabled ? '' : 'background:#777' }), ' ' + c.host + ' · ' + status)),
+    el('span', { class: 'mp', html: MENU_ICON.arrow }));
+    const short = (icon, name, value, screen, off, tile) => el('button', { type: 'button', class: off ? 'off' : '', disabled: !screen, onclick: () => open(screen, tile) },
+      el('span', { class: 'ci', html: icon }), el('span', {}, name), el('b', {}, value));
+    const zones = st ? (st.zones || []).length : 0;
+    const card = el('div', { class: 'camCard' }, head, el('div', { class: 'camShort' },
+      short(c.audio ? ICON.sound : ICON.mute, tr('Sound'), c.audio ? tr('On') : tr('Off'), 'set_camera', !c.audio, 'access'),
+      short(MENU_ICON.ai, 'AI', !st ? '–' : st.objects.length ? st.objects.map(labelName).join(', ') : tr('no events'), 'set_camera', !st || !st.objects.length, 'ai'),
+      short(MENU_ICON.zones, tr('Zones'), st ? zones : '–', st && 'set_cam_zones', !zones),
+      short(MENU_ICON.app, tr('Status'), !c.enabled ? tr('Off') : c.sub_ok ? 'OK' : tr('no connection'), 'set_camera', !c.enabled, 'status'),
+      short(ICON.gear, tr('Edit'), tr('Everything'), 'set_camera')));
+    cards.push([c.id, card, head]);
+    return card;
+  };
   (async () => {
     try {
-      CAMERA_LIST = await api('/api/admin/cameras');
-      orderBtn.hidden = CAMERA_LIST.length < 2;
-      list.replaceChildren(...CAMERA_LIST.map((c) => {
-        const status = !c.enabled ? tr('disabled') : c.sub_ok ? tr('recording via {m}', { m: (c.main_via || '?') + (c.sub_via && c.sub_via !== c.main_via ? '/' + c.sub_via : '') }) : (c.optional ? tr('switched off') : tr('no connection'));
-        const r = menuRow(MENU_ICON.cameras, c.name, c.host + ' · ' + status, () => go('set_camera', { id: c.id }));
-        r.querySelector('.mi').prepend(el('span', { class: 'dot' + (c.sub_ok || !c.enabled || c.optional ? '' : ' off'), style: 'position:absolute;margin:-14px 0 0 18px' + (!c.enabled ? ';background:#777' : '') }));
-        return r;
-      }));
+      const [cams, d] = await Promise.all([api('/api/admin/cameras'), api('/api/settings').catch(() => null)]);
+      if (ctx !== active) return;
+      CAMERA_LIST = cams;
+      list.replaceChildren(...cams.map((c) => cardOf(c, d && d.cameras.find((x) => x.id === c.id))),
+        addButton(''));
+      showOpen();
+      const last = cards.find(([id]) => id === p.cam);
+      if (last) last[1].scrollIntoView({ block: 'nearest' });
     } catch (e) { list.replaceChildren(el('p', { class: 'errorText' }, e.message)); }
   })();
-};
+}
 
 const METHODS = [
   ['auto', 'Automatic (bc → rtsp → flv)'], ['bc,flv,rtsp', 'bc, then flv, then rtsp'], ['flv,bc,rtsp', 'flv, then bc, then rtsp'],
@@ -2215,7 +2601,7 @@ const METHODS = [
 ];
 
 // A camera's settings are split into four sections, each with its own Save button:
-// 1 Connection · 2 Who may see it and operation · 3 Home Assistant · 4 Motion and AI.
+// Connection, Who may see it and operation, Home Assistant, Motion and AI.
 // The server wants all fields on every save, so each section sends the camera's current values + its own changes.
 async function fetchCamera(id) {
   CAMERA_LIST = await api('/api/admin/cameras');
@@ -2229,44 +2615,81 @@ function camBody(c, over) {
 function saveButton(text, status, save) {
   const k = el('button', { type: 'button', class: 'btn green', style: 'margin-top:8px', onclick: async () => {
     k.disabled = true; status.className = 'hint'; status.textContent = tr('Saving …');
-    try { await save(); status.className = 'ok'; status.textContent = tr('Saved.'); } catch (e) { status.className = 'errorText'; status.textContent = e.message; }
+    try { await save(); status.className = 'ok'; status.textContent = tr('Saved.'); k.dispatchEvent(new Event('saved', { bubbles: true })); } catch (e) { status.className = 'errorText'; status.textContent = e.message; }
     k.disabled = false;
   } }, text);
   return k;
 }
+// camPage: a page of its own – or the card of a tile (SCREENS.set_camera), which is used as it is
 function camPage(root, heading2) {
+  if (root.classList.contains('setCard')) return root;
   const content = el('div', { class: 'content' });
   root.append(topBar(heading2, { back: true }), el('div', { class: 'page' }, content));
   return content;
 }
 const camInput = (v, attrs) => el('input', Object.assign({ type: 'text', class: 'inp', value: v == null ? '' : v, autocapitalize: 'none' }, attrs || {}));
 
-// the menu for one camera (a new camera starts in Connection)
+// one camera: a tile for each section (a new camera starts in Connection)
 SCREENS.set_camera = (root, p) => {
   if (!p.id) { go('set_cam_conn', {}, true); return; }
-  const content = camPage(root, tr('Camera'));
-  (async () => {
-    let c, d = null;
-    try { c = await fetchCamera(p.id); d = await api('/api/settings'); } catch (e) { content.append(el('p', { class: 'errorText' }, e.message)); return; }
-    if (!c) { content.append(el('p', { class: 'errorText' }, tr('The camera does not exist'))); return; }
+  const content = tilePage(root, tr('Camera'));
+  let st = null;
+  const words = async () => { // what the tiles say, also after a Save
+    const [c, d] = [await fetchCamera(p.id), await api('/api/settings')];
+    if (!c) throw new Error(tr('The camera does not exist'));
     $('.top h1', root).firstChild.textContent = c.name;
-    const methodSelect = c.kind === 'onvif' ? 'ONVIF' : c.kind === 'rtsp' ? 'RTSP' : tr((METHODS.find(([v]) => v === c.protos) || [c.protos, c.protos])[1]);
+    st = d.cameras.find((x) => x.id === c.id);
     const viewers = c.users.filter((n) => !n.endsWith(' (all)'));
-    const st = d && d.cameras.find((x) => x.id === c.id);
-    content.append(
-      menuRow(MENU_ICON.network, tr('1 · Connection'), c.host + ' · ' + methodSelect, () => go('set_cam_conn', { id: c.id })),
-      menuRow(MENU_ICON.userList, tr('2 · Who may see it and operation'), (c.enabled ? tr('Active') : tr('Disabled')) + (c.optional ? ', ' + tr('may be switched off') : '') + ' · ' + (viewers.length ? viewers.join(', ') : tr('only those who see all')), () => go('set_cam_access', { id: c.id })),
-      menuRow(MENU_ICON.ha, tr('3 · Home Assistant'), (c.ha_name || c.name) + (c.ha_area ? ' · ' + c.ha_area : ''), () => go('set_cam_ha', { id: c.id })),
-      menuRow(MENU_ICON.ai, tr('4 · Motion and AI'), st ? tr('Sensitivity {n}', { n: st.sensitivity }) + ' · ' + (st.objects.length ? st.objects.map(labelName).join(', ') : tr('no events')) : tr('The camera is not running'), () => go('set_cam_ai', { id: c.id })),
-      menuRow(MENU_ICON.zones, tr('5 · Zones'), st ? zoneSummary(st.zones) : tr('The camera is not running'), () => st && go('set_cam_zones', { id: c.id })),
-      el('button', { type: 'button', class: 'btn grey', style: 'margin-top:14px', onclick: async () => {
-        if (!confirm(tr('Delete the camera {name}?', { name: c.name }) + '\n' + tr('The recordings stay until they expire (14/30 days).'))) return;
+    tiles.say('conn', c.host + ' · ' + (c.kind === 'onvif' ? 'ONVIF' : c.kind === 'rtsp' ? 'RTSP' : tr((METHODS.find(([v]) => v === c.protos) || [c.protos, c.protos])[1])));
+    tiles.say('access', (c.enabled ? tr('Active') : tr('Disabled')) + (c.optional ? ', ' + tr('may be switched off') : '') + (c.audio ? ', ' + tr('sound') : '') + ' · ' + (viewers.length ? viewers.join(', ') : tr('only those who see all')));
+    tiles.say('status', !c.enabled ? tr('Disabled') : c.sub_ok ? recordingVia(c) : tr('no connection'));
+    tiles.say('ha', (c.ha_name || c.name) + (c.ha_area ? ' · ' + c.ha_area : ''));
+    tiles.say('ai', st ? tr('Sensitivity {n}', { n: st.sensitivity }) + ' · ' + (st.objects.length ? st.objects.map(labelName).join(', ') : tr('no events')) : tr('The camera is not running'));
+    return c;
+  };
+  const tiles = tileMenu(p, () => words().catch(() => {}));
+  const section = (screen) => (card) => SCREENS[screen](card, { id: p.id });
+  tiles.add('conn', MENU_ICON.network, tr('Connection'), '', section('set_cam_conn'));
+  tiles.add('access', MENU_ICON.userList, tr('Who may see it and operation'), '', section('set_cam_access'));
+  tiles.add('ha', MENU_ICON.ha, tr('Home Assistant'), '', section('set_cam_ha'));
+  tiles.add('ai', MENU_ICON.ai, tr('Motion and AI'), '', section('set_cam_ai'));
+  tiles.add('status', MENU_ICON.app, tr('Status'), '', (card) => streamsUI(card, p.id));
+  words().then((c) => {
+    tiles.link(MENU_ICON.zones, tr('Zones'), st ? zoneSummary(st.zones) : tr('The camera is not running'), () => st && go('set_cam_zones', { id: c.id })); // drawn on a large picture
+    tiles.add('delete', MENU_ICON.remove, tr('Delete camera'), '', el('p', { class: 'hint' }, tr('The recordings stay until they expire (see Storage).')),
+      el('button', { type: 'button', class: 'btn grey', onclick: async () => {
+        if (!confirm(tr('Delete the camera {name}?', { name: c.name }) + '\n' + tr('The recordings stay until they expire (see Storage).'))) return;
         try { await api('/api/admin/cameras/' + c.id, { method: 'DELETE' }); await fetchCameras(); back(); } catch (e) { alert(e.message); }
       } }, tr('Delete camera')));
-  })();
+    content.replaceChildren(tiles.grid);
+    tiles.start();
+  }).catch((e) => content.replaceChildren(el('p', { class: 'errorText' }, e.message)));
 };
 
-// 1 · Connection (also creating a new camera)
+// streamsUI: what comes from the camera right now, for both streams – refreshed while the card is open
+function streamsUI(card, id) {
+  const box = el('div', { class: 'streams' });
+  card.append(box);
+  const line = (name, value) => el('div', { class: 'line' }, el('span', {}, name), el('b', {}, value));
+  const num = (v, d) => v.toFixed(d).replace('.', LOC.startsWith('en') ? '.' : ',');
+  const block = (title, x) => el('section', { class: 'panelBox' }, el('h3', {}, title), ...(!x.online ? [line(tr('Status'), tr('no connection'))] : [
+    line(tr('Codec'), x.codec), line(tr('Resolution'), x.width ? x.width + ' × ' + x.height : '–'),
+    line(tr('Pictures per second (measured)'), x.fps ? num(x.fps, 1) : tr('measuring …')),
+    line(tr('Bitrate received'), x.kbps ? (x.kbps >= 1000 ? num(x.kbps / 1000, 1) + ' Mbit/s' : x.kbps + ' kbit/s') : tr('measuring …')),
+    line(tr('Sound'), x.sound === 'off' ? tr('Off') : x.sound === '' ? tr('the camera sends none') : x.sound.toUpperCase()),
+    line(tr('Fetched with'), x.via), line(tr('Online since'), new Date(x.since).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))]),
+  line(tr('Recorded today'), tr('{h} h {m} min', { h: Math.floor(x.recorded_s / 3600), m: Math.floor(x.recorded_s % 3600 / 60) })));
+  const draw = async () => {
+    try {
+      const d = await api('/api/admin/cameras/' + id + '/streams');
+      box.replaceChildren(block(tr('Full resolution (HD)'), d.main), block(tr('Low resolution (SD)'), d.sub));
+    } catch (e) { box.replaceChildren(el('p', { class: 'hint do' }, e.message)); }
+  };
+  draw();
+  const t = setInterval(() => { if (!box.isConnected || card.hidden) clearInterval(t); else if (!document.hidden) draw(); }, 5000);
+}
+
+// Connection (also creating a new camera)
 // Camera types: Reolink (bc/flv/rtsp, optimised), ONVIF (most other brands – the addresses are found by ArgusSen) and
 // RTSP (addresses typed in, with presets for common brands). New cameras can be found with "Search the network".
 const CAM_KINDS = [['reolink', 'Reolink'], ['onvif', 'ONVIF (most other brands)'], ['rtsp', 'RTSP address (manual)']];
@@ -2331,7 +2754,7 @@ SCREENS.set_cam_conn = (root, p) => {
         const img = d.image ? el('img', { src: d.image, alt: tr('Test image'), style: 'width:100%;border-radius:6px' }) : null;
         // concrete things to check when something failed
         const TIPS = {
-          reolink: ['Use the username and password from the Reolink app.', 'In the camera (Reolink app → Settings → Network → Advanced → Server settings): switch on RTSP and HTTPS.', 'Only wired cameras can record 24/7 – battery cameras are not supported.'],
+          reolink: ['Use the username and password from the Reolink app.', 'In the camera (Reolink app → Settings → Network → Advanced → Server settings): switch on RTSP and HTTPS.', 'Battery cameras cannot record 24/7 and are not supported. Cameras with a power supply work, also on wifi.'],
           onvif: ['ONVIF must be switched on in the camera, often under Network or Integration.', 'Try the other usual ONVIF ports: 80, 8000, 8080, 2020.', 'Some brands (e.g. Hikvision, TP-Link) need a separate ONVIF user, created in the camera.', 'If the camera\'s clock is very wrong, ONVIF login can fail – set the time in the camera.'],
           rtsp: ['RTSP must be switched on in the camera (often port 554).', 'Check the stream paths in the camera\'s manual – they differ between models.', 'The sub stream must be at most about 1.3 megapixels (e.g. 1280×960).'],
         };
@@ -2378,7 +2801,7 @@ SCREENS.set_cam_conn = (root, p) => {
     // search the network for cameras (only when creating a new camera)
     const found = el('div', { style: 'display:flex;flex-direction:column;gap:6px' });
     const rangeInput = camInput('', { placeholder: tr('e.g. 192.168.1.0/24'), inputmode: 'url' });
-    const search = el('button', { type: 'button', class: 'btn grey', onclick: async () => {
+    const search = el('button', { type: 'button', class: 'btn accent', html: ICON.search + tr('Search the network for cameras'), onclick: async () => {
       search.disabled = true; found.replaceChildren(el('p', { class: 'hint' }, tr('Searching the network … (about 10 seconds)')));
       try {
         const q = rangeInput.value.trim() ? '?range=' + encodeURIComponent(rangeInput.value.trim()) : '';
@@ -2391,47 +2814,57 @@ SCREENS.set_cam_conn = (root, p) => {
             host.value = f.host; kindSelect.value = k; if (f.onvif_port) onvifPort.value = f.onvif_port;
             shown(); found.replaceChildren(el('p', { class: 'ok' }, tr('{name} chosen – fill in username and password and press Test connection.', { name: f.host })));
             if (!name.value && f.model) name.value = f.model;
+            pw.focus();
           });
           row.disabled = !!f.added;
           return row;
         });
         found.replaceChildren(
           list.length ? el('div', { style: 'display:flex;flex-direction:column;gap:6px' }, ...list) : el('p', { class: 'hint' }, tr('No cameras found.')),
-          el('p', { class: 'hint do' }, tr('Searched: {nets}. If your cameras are on another network (for example a separate camera network/VLAN), type it here – Home Assistant must be able to reach it:', { nets: (d.searched || []).join(', ') })),
+          el('p', { class: 'hint do' }, tr(S.ha ? 'Searched: {nets}. If your cameras are on another network (for example a separate camera network/VLAN), type it here – Home Assistant must be able to reach it:'
+            : 'Searched: {nets}. If your cameras are on another network (for example a separate camera network/VLAN), type it here – ArgusSen must be able to reach it:', { nets: (d.searched || []).join(', ') })),
           el('div', { class: 'to' }, rangeInput, el('button', { type: 'button', class: 'btn grey', onclick: () => search.click() }, tr('Search'))));
       } catch (e) { found.replaceChildren(el('p', { class: 'errorText' }, e.message), el('div', { class: 'to' }, rangeInput, el('button', { type: 'button', class: 'btn grey', onclick: () => search.click() }, tr('Search')))); }
       search.disabled = false;
-    } }, tr('Search the network for cameras'));
+    } });
+    const saveBtn = saveButton(fresh ? tr('Create camera') : tr('Save'), status, async () => {
+      if (fresh) {
+        const r = await api('/api/admin/cameras', { method: 'POST', body: camBody(c, over()) });
+        await fetchCameras();
+        if (!p.first) { go('set_camera', { id: r.id }, true); return; } // on to the camera's menu
+        status.textContent = tr('Waiting for the camera …');
+        for (let i = 0; i < 15 && !camById(r.id).online && status.isConnected; i++) { await new Promise((ok) => setTimeout(ok, 1000)); await fetchCameras(); }
+        if (status.isConnected) go('camera', { cam: r.id });
+        return;
+      }
+      Object.assign(c, await api('/api/admin/cameras/' + c.id, { method: 'PUT', body: camBody(c, over()) }));
+      pw.value = ''; pw.placeholder = tr('Unchanged');
+      await fetchCameras();
+    });
     content.append(
+      p.first ? firstStep(3, tr('Choose a camera, type its username and password and press Test connection. When it works, create it – then you see it live. Go back to add the next one.')) : null,
       fresh ? search : null, fresh ? found : null,
       field(tr('Camera type'), kindSelect),
       field(tr('Name'), name), field(tr('Address (IP or name)'), host),
       el('div', { class: 'to' }, field(tr('Username'), userField), field(tr('Password'), pw)),
       typeFields,
-      test, testResult,
-      saveButton(fresh ? tr('Create camera') : tr('Save'), status, async () => {
-        if (fresh) {
-          const r = await api('/api/admin/cameras', { method: 'POST', body: camBody(c, over()) });
-          await fetchCameras();
-          go('set_camera', { id: r.id }, true); // on to the camera's menu
-          return;
-        }
-        Object.assign(c, await api('/api/admin/cameras/' + c.id, { method: 'PUT', body: camBody(c, over()) }));
-        pw.value = ''; pw.placeholder = tr('Unchanged');
-        await fetchCameras();
-      }),
-      status,
+      test, testResult, saveBtn, status,
       fresh ? el('p', { class: 'hint do' }, tr('Once the camera is created, you can choose who may see it, the Home Assistant name and motion/AI.')) : null);
+    content.addEventListener('keydown', (ev) => { // Enter in a field, as in a form: search in the range field, otherwise create/save
+      if (ev.key !== 'Enter' || ev.target.tagName !== 'INPUT') return;
+      if (ev.target === rangeInput) search.click(); else saveBtn.click();
+    });
+    if (p.first) search.click();
   })();
 };
 
-// 2 · Who may see it and operation
+// Who may see it and operation
 SCREENS.set_cam_access = (root, p) => {
   const content = camPage(root, tr('Who may see it and operation'));
   (async () => {
     let c, userList;
     try { c = await fetchCamera(p.id); userList = await api('/api/admin/users'); } catch (e) { content.append(el('p', { class: 'errorText' }, e.message)); return; }
-    let enabled = c.enabled, optional = c.optional;
+    let enabled = c.enabled, optional = c.optional, audio = !!c.audio;
     const selectedSet = new Set(c.users.filter((n) => !n.endsWith(' (all)')));
     const others = userList.filter((u) => !u.cams.includes('*'));
     const seesAll = userList.filter((u) => u.cams.includes('*')).map((u) => u.name);
@@ -2440,6 +2873,12 @@ SCREENS.set_cam_access = (root, p) => {
       'aria-pressed': selectedSet.has(u.name) ? 'true' : 'false', onclick: () => { selectedSet.has(u.name) ? selectedSet.delete(u.name) : selectedSet.add(u.name); drawViewers(); } }, u.name)));
     drawViewers();
     const status = el('p', { class: 'hint', role: 'status' });
+    // sound is off by default and legally sensitive: switching it on asks first (a "no" flips the switch back)
+    const soundToggle = toggleButton(tr('Sound'), tr('The camera\'s microphone in recordings and live view. Off by default – the microphone must also be switched on in the camera.'), audio, (t) => {
+      if (t && !confirm(tr('Recording sound is restricted by law in many countries: secretly recording conversations between other people is a crime e.g. in Denmark, and some countries require the consent of everyone who is recorded. Tell everyone who can be heard (e.g. with a sign) and check the rules where you live.') +
+        '\n\n' + tr('Sound takes about 0.7 GB more storage a day for each stream that is kept (SD and HD).') + '\n\n' + tr('Switch the sound on for this camera?'))) { soundToggle.click(); return; }
+      audio = t;
+    });
     content.append(
       el('h2', { class: 'small' }, tr('Who may see the camera')),
       seesAll.length ? el('p', { class: 'hint' }, tr('Sees all cameras: {names}', { names: seesAll.join(', ') })) : null,
@@ -2447,15 +2886,17 @@ SCREENS.set_cam_access = (root, p) => {
       el('h2', { class: 'small', style: 'margin-top:8px' }, tr('Operation')),
       toggleButton(tr('Active'), tr('Records and creates events'), enabled, (t) => { enabled = t; }),
       toggleButton(tr('May be switched off'), tr('Switched on and off as needed – no alert when it is gone'), optional, (t) => { optional = t; }),
+      soundToggle,
+      el('p', { class: 'hint' }, tr('Recording sound is restricted by law in many countries: secretly recording conversations between other people is a crime e.g. in Denmark, and some countries require the consent of everyone who is recorded. Tell everyone who can be heard (e.g. with a sign) and check the rules where you live.')),
       saveButton(tr('Save'), status, async () => {
-        Object.assign(c, await api('/api/admin/cameras/' + c.id, { method: 'PUT', body: camBody(c, { enabled, optional, users: [...selectedSet] }) }));
+        Object.assign(c, await api('/api/admin/cameras/' + c.id, { method: 'PUT', body: camBody(c, { enabled, optional, audio, users: [...selectedSet] }) }));
         await fetchCameras();
       }),
       status);
   })();
 };
 
-// 3 · Home Assistant
+// Home Assistant
 SCREENS.set_cam_ha = (root, p) => {
   const content = camPage(root, tr('Home Assistant'));
   (async () => {
@@ -2474,7 +2915,7 @@ SCREENS.set_cam_ha = (root, p) => {
   })();
 };
 
-// 4 · Motion and AI
+// Motion and AI
 // ---------- zones ----------
 // Up to 3 zones and 3 areas to ignore per camera, drawn as polygons on a picture from the camera. The points are saved
 // in the camera's own orientation (0–1); a camera shown rotated 180° is turned here when drawing.
@@ -2687,6 +3128,8 @@ async function motionUI(box, id) {
   box.append(el('div', { class: 'panelBox' },
     sliderEl(tr('Motion sensitivity'), 'sensitivity', 1, 10, 1, ' / 10', tr('Only large movements'), tr('Even small movements')),
     sliderEl(tr('AI confidence'), 'min_confidence', 30, 95, 5, ' %', tr('More events'), tr('Fewer false alarms')),
+    // only with an AI (without one, "motion" is the only object)
+    d.objects.length > 1 ? toggleButton(tr('More detail'), tr('Finds people further away – about three times the CPU while something moves'), !!selected.detail, (t) => { selected.detail = t; send(); }) : null,
     toggleButton(tr('Rotate the image 180°'), tr('If the camera is mounted upside down'), selected.rotate === 180, (t) => { selected.rotate = t ? 180 : 0; send(); }),
     toggleButton(tr('No events when I am home'), tr('Controlled by your phone via Home Assistant. Still records 24/7'), !!selected.home_off, (t) => { selected.home_off = t; send(); }),
     sliderEl(tr('Time before the event'), 'pre_seconds', 0, 60, 5, ' s', '0 s', '60 s'),
@@ -2705,7 +3148,7 @@ async function motionUI(box, id) {
         return b;
       })), objNote)),
   saveButton(tr('Save'), status, async () => {
-    const r = await api('/api/settings/' + id, { method: 'PUT', body: { sensitivity: selected.sensitivity, min_confidence: selected.min_confidence, objects: selected.objects, rotate: selected.rotate || 0, pre_seconds: selected.pre_seconds, post_seconds: selected.post_seconds, home_off: !!selected.home_off } });
+    const r = await api('/api/settings/' + id, { method: 'PUT', body: { sensitivity: selected.sensitivity, min_confidence: selected.min_confidence, objects: selected.objects, rotate: selected.rotate || 0, pre_seconds: selected.pre_seconds, post_seconds: selected.post_seconds, home_off: !!selected.home_off, detail: !!selected.detail } });
     const kk = S.cams.find((x) => x.id === id); if (kk) { kk.rotate = r.rotate; kk.pre_seconds = r.pre_seconds; kk.post_seconds = r.post_seconds; }
     Object.assign(selected, r);
   }), status);
@@ -2808,12 +3251,12 @@ async function haLogin() {
       try { msg = (await r.json()).error || ''; } catch (e) { /* */ }
       $('#nav').hidden = true;
       $('#screen').replaceChildren(el('div', { class: 'page' }, el('div', { class: 'content', style: 'padding-top:40px;text-align:center' },
-        el('div', { html: ICON.eyeColour, style: 'width:96px;height:96px;margin:0 auto 16px' }),
+        el('div', { html: ICON.eye, style: 'width:96px;height:96px;margin:0 auto 16px' }),
         el('h2', {}, 'ArgusSen'), el('p', { class: 'hint do' }, tr(msg || 'ArgusSen is only for administrators – an administrator can give access under Settings → Users')))));
       return 'denied';
     }
     if (!r.ok) return false;
-    const me = await r.json(); S.user = me.user; S.ha = true; S.package = !!me.package;
+    const me = await r.json(); S.user = me.user; S.ha = true;
     return true;
   } catch (e) { return false; }
 }
@@ -2850,10 +3293,12 @@ async function start() {
   if (ha === 'denied') return;
   if (!S.token && !ha) { go((await setupNeeded()) ? 'setup' : 'login', {}, true); return; }
   NATIVE && NATIVE.login(S.server, S.token);
-  try { const me = await api('/api/me'); S.user = me.user; S.standalone = !!me.standalone; S.package = !!me.package; save('user', S.user); } catch (e) { if (e instanceof AuthError) return; }
+  try { const me = await api('/api/me'); S.user = me.user; S.standalone = !!me.standalone; save('user', S.user); } catch (e) { if (e instanceof AuthError) return; }
   if (await syncLanguage()) return;
-  await fetchCameras();
+  const cams = await api('/api/cams').catch(() => null); // null = no answer (not the same as no cameras)
+  S.cams = cams || [];
   go('overview', {}, true);
+  if (S.standalone && S.user && S.user.admin && cams && !cams.length) go('set_storage', { first: true });
   openLink();
   fetchEvents();
   checkVersion(false);

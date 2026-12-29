@@ -115,3 +115,21 @@ v17|det nåværende passordet er feil
 97|Lagringen (%s) er tilbake – tar opp der igjen og flytter de lokale opptakene over
 98|FEIL: lagringen %s er ikke tilgjengelig (stasjonen svarer ikke) – opptak satt på pause
 99|Lokal lagring: %d filer (%.1f GB) flyttet tilbake til lagringen%s
+100|, %.0f GB ledig på lagringen
+101|%s/%s: lyd er slått på, men kameraet sender ingen – sjekk at mikrofonen er slått på
+102|%s/%s: kameraets lyd er %s – konverteres til AAC (bruker litt CPU; velg AAC i kameraet for å unngå det)
+103|Kamera %s: lyd slått på av %s
+104|Kamera %s: lyd slått av av %s
+105|%s/%s: ingenting ble tatt opp med lyd – prøver uten lyd
+106|%s: AI-en får det lille bildet, det i full oppløsning kunne ikke pakkes ut: %v
+107|%s/%s: %d dekodingsfeil på 3 s – kobler til på nytt
+108|FEIL: databasen var skadet – kopien fra %s brukes, det som er lagret senere, mangler
+109|FEIL: databasen er skadet – ArgusSen starter på nytt og bruker kopien sin
+110|FEIL: kopien av databasen kunne ikke lages: %v
+111|%s: FEIL: uventet feil: %v
+112|FEIL: ArgusSen stoppet av seg selv (kode %s) og ble startet igjen
+113|Lagring: %d tomme opptak slettet
+114|AI: %s, grafikkbrikke %s, valgt av %s
+v18|ikke noe bilde på 20 s
+v19|kan ikke ta opp: disken svarer ikke
+v20|uventet feil

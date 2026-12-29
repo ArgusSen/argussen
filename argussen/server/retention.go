@@ -144,7 +144,7 @@ func cleanOnce(cfg *Config, ev *EventManager) {
 	var st syscall.Statfs_t
 	free := ""
 	if syscall.Statfs(store.Active(), &st) == nil {
-		free = fmt.Sprintf(", %.0f GB free on "+map[bool]string{true: "local storage", false: "the NAS"}[store.useLocal.Load()], float64(st.Bavail)*float64(st.Bsize)/1e9)
+		free = fmt.Sprintf(", %.0f GB free on "+map[bool]string{true: "local storage", false: "the storage"}[store.useLocal.Load()], float64(st.Bavail)*float64(st.Bsize)/1e9)
 	}
 	if removed > 0 {
 		log.Printf("Cleanup: %d old files/folders deleted%s", removed, free)

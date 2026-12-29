@@ -2,19 +2,25 @@
 # repository) and by the GitHub workflow (ready images). Versions and downloads are pinned and checked. Built natively per architecture (amd64, aarch64).
 
 # ---- the ArgusSen server (Go, static) ----
-FROM golang:1.27.4-trixie AS server
+FROM golang:1.27.5-trixie AS server
 ARG BUILD_VERSION=dev
 ARG GO_TAGS=
 WORKDIR /src
 COPY server/ ./
 RUN CGO_ENABLED=0 go build -tags "${GO_TAGS}" -trimpath -ldflags "-s -w -X main.version=${BUILD_VERSION}" -o /out/argus .
+# the licences of everything that is built into the program go along with it
+COPY LICENSE THIRD_PARTY_NOTICES.md /out/licenses/
+RUN set -e; cp /usr/local/go/LICENSE /out/licenses/go.txt; \
+    go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' . | sort -u | while read -r path dir; do \
+      for f in "$dir"/*LICENSE* "$dir"/COPYING* "$dir"/NOTICE*; do [ ! -f "$f" ] || cp "$f" "/out/licenses/$(echo "$path" | tr / _)-$(basename "$f")"; done; \
+      ls /out/licenses/"$(echo "$path" | tr / _)"-* >/dev/null; \
+    done
 
-# ---- built-in AI: Blue Onyx (MIT) on ONNX Runtime (MIT) ----
-FROM rust:1.100-trixie AS ai
+# ---- built-in AI: argussen-ai (Go, part of ArgusSen) on ONNX Runtime (MIT) ----
+FROM golang:1.27.5-trixie AS ai
 ARG TARGETARCH
-ARG BLUE_ONYX_COMMIT=1cd4d93d95b99a4456b7c856c94fb5654c908ad2
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends pkg-config libssl-dev unzip jq \
+    && apt-get install -y --no-install-recommends unzip \
     && rm -rf /var/lib/apt/lists/*
 # ONNX Runtime 1.32.0: the shared library from Microsoft's official Python wheel (PyPI), checked with SHA-256
 RUN set -e; \
@@ -27,34 +33,55 @@ RUN set -e; \
     esac; \
     curl -fsSL -o /tmp/ort.whl "https://files.pythonhosted.org/packages/${W}"; \
     echo "${S}  /tmp/ort.whl" | sha256sum -c -; \
-    mkdir -p /ort /out; \
-    unzip -j /tmp/ort.whl onnxruntime/capi/libonnxruntime.so.1.32.0 onnxruntime/LICENSE onnxruntime/ThirdPartyNotices.txt -d /ort; \
-    ln -s libonnxruntime.so.1.32.0 /ort/libonnxruntime.so; \
-    cp /ort/libonnxruntime.so.1.32.0 /out/libonnxruntime.so; \
-    cp /ort/LICENSE /out/LICENSE.onnxruntime; cp /ort/ThirdPartyNotices.txt /out/ThirdPartyNotices.onnxruntime.txt; \
+    mkdir -p /out; \
+    unzip -j /tmp/ort.whl onnxruntime/capi/libonnxruntime.so.1.32.0 onnxruntime/LICENSE onnxruntime/ThirdPartyNotices.txt -d /out; \
+    cd /out; mv libonnxruntime.so.1.32.0 libonnxruntime.so; mv LICENSE LICENSE.onnxruntime; \
+    mv ThirdPartyNotices.txt ThirdPartyNotices.onnxruntime.txt; \
     rm /tmp/ort.whl
-# Blue Onyx at a fixed commit, with ArgusSen's patches (ai/blue-onyx-*.patch): listen on 127.0.0.1 only, and no
-# busy-waiting between pictures. Built from ArgusSen's fork (github.com/ArgusSen/blue-onyx, MIT, the original is
-# github.com/xnorpx/blue-onyx), so ArgusSen can still be built if the original repository should disappear.
-COPY ai/blue-onyx-*.patch /tmp/bo-patches/
-RUN set -e; \
-    git clone --filter=blob:none https://github.com/ArgusSen/blue-onyx.git /bo; \
-    cd /bo; git checkout -q "${BLUE_ONYX_COMMIT}"; for p in /tmp/bo-patches/*.patch; do git apply "$p"; done; \
-    BLUE_ONYX_ORT_LIB_DIR=/ort cargo build --locked --release --bin blue_onyx; \
-    cp target/release/blue_onyx /out/; cp LICENSE /out/LICENSE.blue-onyx; \
-    { echo "Rust crates used by Blue Onyx (name version license):"; \
-      cargo metadata --format-version 1 --locked | jq -r '.packages | sort_by(.name)[] | "\(.name) \(.version) \(.license // "see crate")"'; \
-    } > /out/LICENSES-blue-onyx-crates.txt; \
-    rm -rf /bo /usr/local/cargo/registry
+WORKDIR /src
+COPY ai/ ./
+RUN go build -trimpath -ldflags "-s -w" -o /out/argussen-ai .
+
+# ---- the standalone server without Docker: the contents of the package install.sh unpacks (docker build --target package --output …) ----
+FROM scratch AS package
+COPY --from=server /out/argus /argus
+COPY --from=server /out/licenses /licenses
+COPY --from=ai /out/ /ai/
+COPY web /web
+COPY models.sh /models.sh
+COPY --chmod=755 standalone/start.sh /start.sh
+
+# ---- the standalone server (docker build --target standalone): ArgusSen without Home Assistant ----
+FROM debian:trixie-slim AS standalone
+ARG BUILD_VERSION=dev
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg tzdata ca-certificates curl jq \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=server /out/argus /usr/bin/argus
+COPY --from=server /out/licenses /opt/argus/licenses
+COPY --from=ai /out/ /opt/argus/ai/
+COPY web /opt/argus/web
+COPY models.sh /opt/argus/models.sh
+COPY standalone/start.sh /usr/bin/argussen-start
+RUN chmod a+x /usr/bin/argussen-start /usr/bin/argus
+LABEL org.opencontainers.image.title="ArgusSen server" \
+      org.opencontainers.image.description="ArgusSen – a lightweight NVR with built-in AI, as a standalone server" \
+      org.opencontainers.image.version="${BUILD_VERSION}" \
+      org.opencontainers.image.source="https://github.com/ArgusSen/argussen" \
+      org.opencontainers.image.licenses="MIT"
+VOLUME ["/data", "/recordings"]
+EXPOSE 8080
+CMD ["/usr/bin/argussen-start"]
 
 # ---- the Home Assistant app (the last stage = what Home Assistant builds) ----
 FROM ghcr.io/home-assistant/base-debian:trixie-2026.11.0
 ARG BUILD_ARCH
 ARG BUILD_VERSION=dev
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg tzdata libssl3t64 ca-certificates \
+    && apt-get install -y --no-install-recommends ffmpeg tzdata ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=server /out/argus /usr/bin/argus
+COPY --from=server /out/licenses /opt/argus/licenses
 COPY --from=ai /out/ /opt/argus/ai/
 COPY web /opt/argus/web
 COPY integration /opt/argus/integration

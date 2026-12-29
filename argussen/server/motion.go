@@ -34,17 +34,16 @@ func newMotionDetector(w, h int, cfg MotionConfig, params func() (float64, float
 // Moved: the blocks that changed in the latest frame (valid until the next Feed).
 func (m *MotionDetector) Moved() []bool { return m.moved }
 
-// Feed takes the Y plane and answers whether there is motion (with a hold time of HoldSec).
-// blockMeans: the mean brightness of every 8×8 block. Eight pixels are added at a time (as four pairs in one 64-bit
+// blockMeans: the mean brightness of every 8×8 block of a w×h picture, written to cur. Eight pixels are added at a time (as four pairs in one 64-bit
 // number) – exactly the same sums as adding them one by one, about six times faster. A row of eight pixels gives at
 // most 2×255 per 16-bit lane, eight rows at most 4080, so the lanes never overflow.
-func (m *MotionDetector) blockMeans(y []byte) []float32 {
+func blockMeans(y []byte, w, h int, cur []float32) []float32 {
 	const lo = 0x00ff00ff00ff00ff
 	le := binary.LittleEndian
-	w := m.w
-	y = y[:m.bh*blk*w] // one bounds check here instead of one per row
-	for by := 0; by < m.bh; by++ {
-		out := m.cur[by*m.bw : (by+1)*m.bw]
+	bw, bh := w/blk, h/blk
+	y = y[:bh*blk*w] // one bounds check here instead of one per row
+	for by := 0; by < bh; by++ {
+		out := cur[by*bw : (by+1)*bw]
 		top := by * blk * w
 		for bx := range out {
 			p := top + bx*blk
@@ -55,12 +54,12 @@ func (m *MotionDetector) blockMeans(y []byte) []float32 {
 			out[bx] = float32((a*0x0001000100010001)>>48) / (blk * blk) // the four lanes added together
 		}
 	}
-	return m.cur
+	return cur
 }
 
-func (m *MotionDetector) Feed(y []byte) bool {
-	cur := m.blockMeans(y)
-	now := time.Now()
+// Feed takes the Y plane of a frame taken at now and answers whether there is motion (with a hold time of HoldSec).
+func (m *MotionDetector) Feed(y []byte, now time.Time) bool {
+	cur := blockMeans(y, m.w, m.h, m.cur)
 	thr, minArea := m.cfg.Threshold, m.cfg.MinArea
 	if m.params != nil {
 		thr, minArea = m.params()

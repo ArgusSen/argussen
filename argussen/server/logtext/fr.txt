@@ -115,3 +115,21 @@ v17|le mot de passe actuel est incorrect
 97|Le stockage (%s) est de retour – enregistrement à nouveau dessus et déplacement des enregistrements locaux
 98|ERREUR : le stockage %s n'est pas disponible (le lecteur ne répond pas) – enregistrement en pause
 99|Stockage local : %d fichiers (%.1f Go) replacés dans le stockage%s
+100|, %.0f Go libres sur le stockage
+101|%s/%s : le son est activé, mais la caméra n'en envoie pas – vérifiez que son micro est activé
+102|%s/%s : le son de la caméra est en %s – converti en AAC (utilise un peu de CPU ; choisissez AAC dans la caméra pour l'éviter)
+103|Caméra %s : son activé par %s
+104|Caméra %s : son désactivé par %s
+105|%s/%s : rien n'a été enregistré avec le son – nouvel essai sans le son
+106|%s : l'IA reçoit la petite image, celle en pleine résolution n'a pas pu être décodée : %v
+107|%s/%s : %d erreurs de décodage en 3 s – reconnexion
+108|ERREUR : la base de données était endommagée – la copie du %s est utilisée, ce qui a été enregistré ensuite manque
+109|ERREUR : la base de données est endommagée – ArgusSen redémarre et utilise sa copie
+110|ERREUR : la copie de la base de données n'a pas pu être faite : %v
+111|%s: ERREUR : erreur inattendue : %v
+112|ERREUR : ArgusSen s'est arrêté tout seul (code %s) et a été redémarré
+113|Stockage : %d enregistrements vides supprimés
+114|IA : %s, puce graphique %s, choisi par %s
+v18|aucune image depuis 20 s
+v19|enregistrement impossible : le disque ne répond pas
+v20|erreur inattendue

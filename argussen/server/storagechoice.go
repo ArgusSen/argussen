@@ -92,16 +92,10 @@ func driveKind(fsType string) string {
 // then, and a USB drive that was pulled out and put back is mounted again on the next access). statfs triggers it; a
 // network drive that does not answer must not hold us up.
 func wakeMount(p string) {
-	done := make(chan struct{})
-	go func() {
+	withTimeout("wake:"+p, 3*time.Second, func() bool {
 		var st syscall.Statfs_t
-		syscall.Statfs(p, &st)
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-	}
+		return syscall.Statfs(p, &st) == nil
+	})
 }
 
 // mediaDrives: network drives and local disks mounted directly under /media (mount point → "network"/"disk").
@@ -427,24 +421,50 @@ func restartSelf() {
 	os.Exit(1)
 }
 
+// unstick starts the streams again whose recording hangs in a write that never returns, once the drive answers.
+func (s *Server) unstick() {
+	for _, id := range s.camIDs() {
+		r := s.runner(id)
+		if r == nil {
+			continue
+		}
+		for _, st := range []string{"main", "sub"} {
+			r.mu.Lock()
+			stuck := r.recErr[st] == errStuck.Error()
+			r.mu.Unlock()
+			if stuck && s.mainOK() {
+				r.restart(st, errStuck)
+			}
+		}
+	}
+}
+
 // watchStorage keeps an eye on the NAS (network drive). With a local fallback (fallback_storage) recording continues locally
 // while the NAS is gone, and the local files are moved over afterwards; without a fallback recording is paused.
 // It only switches after 2 equal measurements in a row (40 s), so a single slow answer does not restart the cameras.
 func (s *Server) watchStorage() {
-	if s.cfg.StorageMount == "" {
-		return
-	}
 	t := time.NewTicker(20 * time.Second)
 	defer t.Stop()
+	if s.cfg.StorageMount == "" { // an ordinary folder: nothing to switch to or to wait for
+		for range t.C {
+			if s.ctx.Err() != nil {
+				return
+			}
+			s.unstick()
+		}
+	}
 	var bad, good int
 	for {
 		if s.mainOK() {
 			good, bad = good+1, 0
+			s.unstick()
 		} else {
 			bad, good = bad+1, 0
 		}
-		// a Home Assistant storage (/media/<name>) that fails: tell the integration, which can have it mounted again
-		if s.cfg.Ingress && filepath.Dir(s.cfg.StorageMount) == "/media" {
+		// a local disk added in Home Assistant (/media/<name>, e.g. a USB drive) that fails: tell the integration, which can
+		// have it mounted again. Not network drives: they reconnect by themselves, and a re-mount would also cut off other
+		// apps using the same share every time the NAS is slow or down.
+		if s.cfg.Ingress && s.cfg.StorageKind == "disk" && filepath.Dir(s.cfg.StorageMount) == "/media" {
 			switch {
 			case bad >= 2:
 				s.driveDown.Store(filepath.Base(s.cfg.StorageMount))
@@ -461,6 +481,7 @@ func (s *Server) watchStorage() {
 				log.Printf("The storage (%s) is back – recording there again and moving the local recordings over", s.cfg.Storage)
 				s.switchStorage(false)
 				go moveLocal()
+				go s.removeEmpty()
 			case good >= 1 && !store.useLocal.Load():
 				go moveLocal() // leftovers from an earlier outage (e.g. if ArgusSen was restarted meanwhile)
 			}
@@ -470,9 +491,7 @@ func (s *Server) watchStorage() {
 			case bad >= 2 && !paused:
 				s.storagePaused.Store(true)
 				log.Printf("ERROR: storage %s is not available (the drive is not responding) – recording paused", s.cfg.Storage)
-				for _, id := range s.camIDs() {
-					s.stopCam(id)
-				}
+				s.stopCams()
 			case good >= 1 && paused:
 				os.MkdirAll(s.cfg.Storage, 0o755)
 				s.storagePaused.Store(false)
@@ -480,6 +499,7 @@ func (s *Server) watchStorage() {
 				for _, c := range cams.All() {
 					s.startCam(c)
 				}
+				go s.removeEmpty()
 			}
 		}
 		select {

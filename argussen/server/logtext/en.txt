@@ -116,3 +116,21 @@ v17|the current password is wrong
 97|The storage (%s) is back – recording there again and moving the local recordings over
 98|ERROR: storage %s is not available (the drive is not responding) – recording paused
 99|Local storage: %d files (%.1f GB) moved back to the storage%s
+100|, %.0f GB free on the storage
+101|%s/%s: sound is switched on, but the camera sends none – check that its microphone is on
+102|%s/%s: the camera's sound is %s – converted to AAC (uses a little CPU; choose AAC in the camera to avoid it)
+103|Camera %s: sound switched on by %s
+104|Camera %s: sound switched off by %s
+105|%s/%s: nothing was recorded with sound – trying without sound
+106|%s: the AI gets the small picture, the full-resolution one could not be unpacked: %v
+107|%s/%s: %d decoding errors in 3 s – reconnecting
+108|ERROR: the database was damaged – the copy from %s is used, what was saved later is missing
+109|ERROR: the database is damaged – ArgusSen restarts and uses its copy
+110|ERROR: the copy of the database could not be made: %v
+111|%s: ERROR: unexpected fault: %v
+112|ERROR: ArgusSen stopped by itself (code %s) and was started again
+113|Storage: %d empty recordings removed
+114|AI: %s, graphics chip %s, chosen by %s
+v18|no picture for 20 s
+v19|cannot record: the drive does not answer
+v20|unexpected fault

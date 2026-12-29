@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/jpeg"
+	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -20,84 +23,6 @@ type Box struct {
 	X2    int      `json:"x2"`
 	Y2    int      `json:"y2"`
 	Zones []string `json:"zones,omitempty"` // the zones its foot point is in (zones.go)
-	Src   string   `json:"src,omitempty"`   // at night with two models: which found it – "day", "night" or "both"
-}
-
-// isNight: is the frame an infrared picture (the camera's night mode)? Those have no colour: the chroma planes stay at 128.
-// Measured on 728 pictures from 6 cameras: night 0, day at least 17 in colour saturation – so the limit is not delicate.
-func isNight(f *Frame) bool {
-	n := f.W * f.H
-	if f.W < 2 || f.H < 2 || len(f.YUV) < n*3/2 {
-		return false
-	}
-	chroma := f.YUV[n : n*3/2] // U and V
-	var sum, cnt int
-	for i := 0; i < len(chroma); i += 7 {
-		d := int(chroma[i]) - 128
-		if d < 0 {
-			d = -d
-		}
-		sum += d
-		cnt++
-	}
-	return cnt > 0 && float64(sum)/float64(cnt) < 2
-}
-
-// detectBoth asks two AI servers at once and joins what they find: the same object found by both (same label, boxes
-// overlapping more than half) is kept once with the higher certainty. If one of them fails, the other's answer is used.
-func detectBoth(dayURL, nightURL string, jpg []byte, labels map[string]string, minConf float64) ([]Box, error) {
-	var day, night []Box
-	var errDay, errNight error
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); day, errDay = detect(dayURL, jpg, labels, minConf) }()
-	go func() { defer wg.Done(); night, errNight = detect(nightURL, jpg, labels, minConf) }()
-	wg.Wait()
-	if errDay != nil && errNight != nil {
-		return nil, errDay
-	}
-	for i := range day {
-		day[i].Src = "day"
-	}
-	for _, b := range night {
-		b.Src = "night"
-		matched := false
-		for i := range day {
-			if day[i].Label == b.Label && iou(day[i], b) > 0.5 {
-				day[i].Src, matched = "both", true
-				if b.Conf > day[i].Conf {
-					day[i].Conf, day[i].X1, day[i].Y1, day[i].X2, day[i].Y2 = b.Conf, b.X1, b.Y1, b.X2, b.Y2
-				}
-				break
-			}
-		}
-		if !matched {
-			day = append(day, b)
-		}
-	}
-	return day, nil
-}
-
-// packageMaxArea: a package hit bigger than this share of the picture is ignored. Tested 2026-11-30 on 304 doorbell
-// events: the package model called whole infrared pictures seen from above "package" (70–98 %), real packages were
-// at most a fifth of the picture.
-const packageMaxArea = 0.4
-
-// packageBoxes asks the package model (one class, "package") and keeps hits of at least minConf that are not
-// most of the picture.
-func packageBoxes(base string, jpg []byte, w, h int, minConf float64) ([]Box, error) {
-	boxes, err := detect(base, jpg, map[string]string{"package": "package"}, minConf)
-	if err != nil {
-		return nil, err
-	}
-	out := boxes[:0]
-	for _, b := range boxes {
-		if w > 0 && h > 0 && float64((b.X2-b.X1)*(b.Y2-b.Y1)) > packageMaxArea*float64(w*h) {
-			continue
-		}
-		out = append(out, b)
-	}
-	return out, nil
 }
 
 var aiClient = &http.Client{Timeout: 10 * time.Second}
@@ -116,15 +41,43 @@ func frameJPEG(f *Frame, q int) ([]byte, error) {
 	return b.Bytes(), err
 }
 
-func detect(base string, jpg []byte, labels map[string]string, minConf float64) ([]Box, error) {
+// jpegOnly: the AI servers that do not take the video's own pictures (all but ArgusSen's own AI).
+var jpegOnly sync.Map
+
+// detect asks the AI server what is in the frame. ArgusSen's own AI gets the frame as it is: making a JPEG and unpacking
+// it again used more CPU than everything else around the model. Other AI servers get a JPEG.
+func detect(base string, f *Frame, labels map[string]string, minConf float64) ([]Box, error) {
 	aiSlots <- struct{}{}
 	defer func() { <-aiSlots }()
+	const path = "/v1/vision/detection"
+	_, jpg := jpegOnly.Load(base)
+	if !jpg {
+		out, err := askAI(fmt.Sprintf("%s%s/yuv420p?width=%d&height=%d&min_confidence=%g", base, path, f.W, f.H, minConf), "application/octet-stream",
+			bytes.NewReader(f.YUV), labels, minConf)
+		var ne net.Error
+		if err == nil || errors.As(err, &ne) && ne.Timeout() {
+			return out, err
+		}
+	}
+	pic, err := frameJPEG(f, 85)
+	if err != nil {
+		return nil, err
+	}
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	fw, _ := mw.CreateFormFile("image", "frame.jpg")
-	fw.Write(jpg)
+	fw.Write(pic)
+	mw.WriteField("min_confidence", fmt.Sprintf("%g", minConf)) // or the server leaves out everything below its own limit
 	mw.Close()
-	resp, err := aiClient.Post(base+"/v1/vision/detection", mw.FormDataContentType(), &body)
+	out, err := askAI(base+path, mw.FormDataContentType(), &body, labels, minConf)
+	if err == nil && !jpg { // it works, but not with the frame as it is: do not try that again
+		jpegOnly.Store(base, true)
+	}
+	return out, err
+}
+
+func askAI(url, kind string, body io.Reader, labels map[string]string, minConf float64) ([]Box, error) {
+	resp, err := aiClient.Post(url, kind, body)
 	if err != nil {
 		return nil, err
 	}
@@ -141,11 +94,11 @@ func detect(base string, jpg []byte, labels map[string]string, minConf float64) 
 			YMax       int     `json:"y_max"`
 		} `json:"predictions"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r); err != nil {
 		return nil, err
 	}
 	if !r.Success {
-		return nil, fmt.Errorf("Blue Onyx: %s", r.Error)
+		return nil, fmt.Errorf("the AI server answered: %s", r.Error)
 	}
 	var out []Box
 	for _, p := range r.Predictions {

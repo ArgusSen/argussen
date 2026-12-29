@@ -1,5 +1,9 @@
-# Tests ArgusSen and builds the Home Assistant app image ghcr.io/argussen/argussen:<version> (amd64 + aarch64).
-# Each architecture is built natively on its own runner (no emulation), so the Rust build of Blue Onyx stays fast.
+# Tests ArgusSen and builds, for amd64 + aarch64:
+#   ghcr.io/argussen/argussen:<version>          the Home Assistant app
+#   ghcr.io/argussen/argussen-server:<version>   the standalone server (Docker)
+#   argussen-server-linux-<amd64|arm64>.tar.gz   the standalone server without Docker, as artifacts of the run. They are put on the release
+#                                                together with argussen/standalone/install.sh, which downloads them from there.
+# Each architecture is built natively on its own runner (no emulation).
 # Images are only pushed from the main branch; pull requests are built and tested without pushing.
 # A version that is already published is never overwritten: the build is then skipped (tests still run) – raise
 # "version" in argussen/config.yaml to publish a new one.
@@ -23,17 +27,25 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: argussen/server/go.mod
+          cache-dependency-path: argussen/*/go.sum
+      - name: FFmpeg (the server unpacks the video with its libraries)
+        run: sudo apt-get update -q && sudo apt-get install -qy ffmpeg
       - name: Go vet and tests
         working-directory: argussen/server
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Go vet and tests (built-in AI)
+        working-directory: argussen/ai
         run: |
           go vet ./...
           go test ./...
       - name: Translations are complete
         run: |
           python3 argussen/i18n/build.py
-          git diff --exit-code argussen/web/i18n.js || { echo "web/i18n.js is not up to date – run python3 argussen/i18n/build.py"; exit 1; }
+          git diff --exit-code -- 'argussen/web/i18n-*.js' || { echo "web/i18n-*.js is not up to date – run python3 argussen/i18n/build.py"; exit 1; }
       - name: JavaScript syntax
-        run: node --check argussen/web/app.js
+        run: node --check argussen/web/app.js && node --check argussen/web/start.js
 
   # the Home Assistant integration (custom_components/argussen) with Home Assistant's own test tools
   integration:
@@ -97,8 +109,44 @@ jobs:
           tags: ghcr.io/argussen/argussen:${{ steps.info.outputs.version }}-${{ matrix.arch }}
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+      - name: The standalone server
+        if: steps.published.outputs.exists != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: argussen
+          target: standalone
+          push: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta') }}
+          provenance: false
+          build-args: |
+            BUILD_VERSION=${{ steps.info.outputs.version }}
+          tags: ghcr.io/argussen/argussen-server:${{ steps.info.outputs.version }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=${{ matrix.arch }}
+      - name: The standalone server without Docker
+        if: steps.published.outputs.exists != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: argussen
+          target: package
+          provenance: false
+          build-args: |
+            BUILD_VERSION=${{ steps.info.outputs.version }}
+          outputs: type=tar,dest=package.tar
+          cache-from: type=gha,scope=${{ matrix.arch }}
+      - name: Pack it and try to install it
+        if: steps.published.outputs.exists != 'true'
+        run: |
+          A=${{ matrix.arch == 'aarch64' && 'arm64' || 'amd64' }}
+          N=argussen-server-linux-$A.tar.gz
+          mkdir dist && gzip -c package.tar > dist/$N && (cd dist && sha256sum $N > $N.sha256)
+          sudo bash argussen/standalone/install.sh dist/$N
+          curl -fsS http://127.0.0.1:8080/api/setup
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.published.outputs.exists != 'true'
+        with:
+          name: argussen-server-${{ matrix.arch }}
+          path: dist/
 
-  # one multi-arch image (config.yaml: image: ghcr.io/argussen/argussen) from the two architectures
+  # one multi-arch image each (config.yaml: image: ghcr.io/argussen/argussen) from the two architectures
   publish:
     needs: build
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta')
@@ -118,12 +166,13 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Multi-arch image
+      - name: Multi-arch images
         run: |
           V=${{ steps.info.outputs.version }}
           if docker buildx imagetools inspect ghcr.io/argussen/argussen:$V >/dev/null 2>&1; then
             echo "::notice::Version $V is already published"; exit 0
           fi
           [ "$GITHUB_REF" = refs/heads/main ] && L=latest || L=beta   # a beta is never "latest"
-          docker buildx imagetools create -t ghcr.io/argussen/argussen:$V -t ghcr.io/argussen/argussen:$L \
-            ghcr.io/argussen/argussen:$V-amd64 ghcr.io/argussen/argussen:$V-aarch64
+          for I in ghcr.io/argussen/argussen-server ghcr.io/argussen/argussen; do # the app last: it is what "already published" looks at
+            docker buildx imagetools create -t $I:$V -t $I:$L $I:$V-amd64 $I:$V-aarch64
+          done

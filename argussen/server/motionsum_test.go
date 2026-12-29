@@ -3,6 +3,7 @@ package main
 import (
 	"math/rand"
 	"testing"
+	"time"
 )
 
 // refBlockMeans is the block sum from before 1.2.2 (one pixel at a time) – the new one must give exactly the same.
@@ -41,7 +42,7 @@ func TestBlockMeansSameAsBefore(t *testing.T) {
 					y[i] = byte((i % 7) * 40)
 				}
 			}
-			got, want := m.blockMeans(y), refBlockMeans(y, w, m.bw, m.bh)
+			got, want := blockMeans(y, m.w, m.h, m.cur), refBlockMeans(y, w, m.bw, m.bh)
 			if len(got) != len(want) {
 				t.Fatalf("%dx%d: %d blocks, want %d", w, h, len(got), len(want))
 			}
@@ -75,7 +76,7 @@ func BenchmarkBlockMeans(b *testing.B) {
 	m := newMotionDetector(640, 480, MotionConfig{}, nil)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		m.blockMeans(y)
+		blockMeans(y, m.w, m.h, m.cur)
 	}
 }
 
@@ -88,9 +89,9 @@ func BenchmarkMotionFeed(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		if i%2 == 0 {
-			m.Feed(a)
+			m.Feed(a, time.Now())
 		} else {
-			m.Feed(c)
+			m.Feed(c, time.Now())
 		}
 	}
 }

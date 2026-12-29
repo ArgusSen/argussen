@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -46,59 +47,10 @@ type camEvState struct {
 	boxesAt     time.Time
 	lastClosed  *Event   // reopened if a new event comes within 30 s
 	motionZones []string // the zones with motion when the motion began
-	pkgSeen     []seen   // package hits not yet confirmed (packageStill)
-}
-
-// seen: a hit and when it was first seen there.
-type seen struct {
-	box  Box
-	at   time.Time // first seen there
-	last time.Time // last seen there
-}
-
-// A package hit only counts when a hit in the same place was seen at least packageStill earlier: a package lies
-// still, while the false ones (bags, trolleys, a box being carried) move with a person. Tested 2026-12-01 on 59
-// doorbell events: with this rule, 4 wrong events instead of 33 at a 50 % limit, and the package at the door was found.
-const (
-	packageStill   = 3 * time.Second
-	packageSeenMax = 2 * time.Minute // hits not seen again for this long are forgotten
-)
-
-// stillPackages keeps the other boxes and the package hits that lie still (s.pkgSeen is updated; m.mu is held).
-func stillPackages(s *camEvState, boxes []Box, now time.Time) []Box {
-	keep := s.pkgSeen[:0]
-	for _, c := range s.pkgSeen {
-		if now.Sub(c.last) <= packageSeenMax {
-			keep = append(keep, c)
-		}
-	}
-	s.pkgSeen = keep
-	out := boxes[:0]
-	for _, b := range boxes {
-		if b.Label != "package" {
-			out = append(out, b)
-			continue
-		}
-		var match *seen
-		for i := range s.pkgSeen {
-			if iou(s.pkgSeen[i].box, b) > 0.5 {
-				match = &s.pkgSeen[i]
-				break
-			}
-		}
-		if match == nil {
-			s.pkgSeen = append(s.pkgSeen, seen{box: b, at: now, last: now})
-			continue
-		}
-		match.last = now
-		if now.Sub(match.at) >= packageStill {
-			out = append(out, b)
-		}
-	}
-	return out
 }
 
 type EventManager struct {
+	aiFailed atomic.Bool // the last question to the AI was not answered (shown in Settings)
 	cfg      *Config
 	settings *Settings
 	db       *sql.DB
@@ -114,6 +66,12 @@ func openDB(path string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
+	if f, err := os.OpenFile(path, os.O_CREATE, 0o600); err == nil { // it holds the cameras' passwords
+		f.Close()
+	}
+	for _, end := range []string{"", "-wal", "-shm"} { // SQLite gives new ones the rights of the first
+		os.Chmod(path+end, 0o600)
+	}
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS events(
 		id INTEGER PRIMARY KEY, cam TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER,
 		labels TEXT NOT NULL DEFAULT '', score REAL NOT NULL DEFAULT 0, thumb TEXT, boxes TEXT);
@@ -179,7 +137,13 @@ func (m *EventManager) Feed(cam *Camera, f *Frame, moving bool, zones []string) 
 		}
 		if !s.aiBusy && f.At.Sub(s.lastAI) >= m.aiInterval(s) {
 			s.aiBusy, s.lastAI = true, f.At
-			go m.analyze(cam, f.clone()) // a copy: runSub reuses the frame buffer while the AI works
+			go func(f *Frame) {
+				if guarded(cam.ID+"/AI", func() error { m.analyze(cam, f); return nil }) != nil {
+					m.mu.Lock()
+					s.aiBusy = false
+					m.mu.Unlock()
+				}
+			}(f.clone()) // a copy: runSub reuses the frame buffer while the AI works
 		}
 	} else if s.active {
 		s.active = false
@@ -191,6 +155,19 @@ func (m *EventManager) Feed(cam *Camera, f *Frame, moving bool, zones []string) 
 	if s.open != nil && f.At.Sub(s.open.Start) > 10*time.Minute {
 		m.closeEvent(s, f.At)
 		s.motionStart = f.At
+	}
+}
+
+// Stopped is called when no more frames come from the camera (it was cut off or is being restarted): an ongoing event ends
+// with the last motion. If the camera is back within 30 s and still sees something, the same event continues.
+func (m *EventManager) Stopped(cam string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.st[cam]; s != nil && s.active {
+		s.active = false
+		if s.open != nil {
+			m.closeEvent(s, s.lastMotion)
+		}
 	}
 }
 
@@ -214,43 +191,19 @@ func (m *EventManager) analyze(cam *Camera, f *Frame) {
 	cs := m.settings.Get(cam.ID)
 	labels := m.settings.labels(cs)
 	var boxes []Box
-	var jpg []byte
 	var err error
-	mainAI := len(labels) > 0 && m.cfg.BlueOnyx != ""
-	packageAI := m.cfg.AIPackage != "" && contains(cs.Objects, "package")
-	if (mainAI || packageAI) && !m.settings.EventsOff(cam.ID) { // no objects / home mode = no events
-		jpg, err = frameJPEG(f, 85)
-		var pkg []Box
-		var pkgErr error
-		var pkgDone chan struct{}
-		if err == nil && packageAI { // the package model at the same time as the main model
-			pkgDone = make(chan struct{})
-			go func() {
-				defer close(pkgDone)
-				pkg, pkgErr = packageBoxes(m.cfg.AIPackage, jpg, f.W, f.H, m.cfg.PackageMinConf)
-			}()
-		}
-		if err == nil && mainAI {
-			minConf := float64(cs.MinConfidence) / 100
-			switch {
-			case m.settings.NightAI() && isNight(f) && m.cfg.AINightBoth: // night: both models, what either finds
-				boxes, err = detectBoth(m.cfg.BlueOnyx, m.cfg.AINight, jpg, labels, minConf)
-			case m.settings.NightAI() && isNight(f): // night: the night model
-				boxes, err = detect(m.cfg.AINight, jpg, labels, minConf)
-				for i := range boxes {
-					boxes[i].Src = "night"
-				}
-			default:
-				boxes, err = detect(m.cfg.BlueOnyx, jpg, labels, minConf)
+	if len(labels) > 0 && m.cfg.AI() != "" && !m.settings.EventsOff(cam.ID) { // no objects / home mode = no events
+		done := false
+		if cs.Detail {
+			var pic *Frame
+			if boxes, pic, done, err = detectDetail(m.cfg.AI(), cam.ID, f, labels, float64(cs.MinConfidence)/100); pic != nil {
+				f = pic // the boxes fit this picture
 			}
 		}
-		if pkgDone != nil {
-			<-pkgDone
-			if pkgErr != nil {
-				log.Printf("%s: AI error (package model): %v", cam.ID, pkgErr)
-			}
-			boxes = append(boxes, pkg...)
+		if !done {
+			boxes, err = detect(m.cfg.AI(), f, labels, float64(cs.MinConfidence)/100)
 		}
+		m.aiFailed.Store(err != nil)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -274,16 +227,11 @@ func (m *EventManager) analyze(cam *Camera, f *Frame) {
 		}
 		boxes = kept
 	}
-	boxes = stillPackages(s, boxes, now)
 	s.boxes, s.boxesAt = boxes, now
 	// forget objects not seen for 10 min
 	keep := s.tracks[:0]
 	for _, t := range s.tracks {
-		forget := 10 * time.Minute
-		if t.box.Label == "package" {
-			forget = 12 * time.Hour // a package on the doorstep: no new event each time someone passes it
-		}
-		if now.Sub(t.last) < forget {
+		if now.Sub(t.last) < 10*time.Minute {
 			keep = append(keep, t)
 		}
 	}
@@ -343,24 +291,25 @@ func (m *EventManager) analyze(cam *Camera, f *Frame) {
 	sort.Strings(e.Labels)
 	sort.Strings(e.Zones)
 	newThumb := score > e.Score
+	var jpg []byte
 	if newThumb {
 		e.Score, e.Boxes = score, fresh
+		jpg, _ = frameJPEG(f, 85)
 	}
 	isNew := e.ID == 0
 	m.save(e, jpg, newThumb)
 	if isNew {
 		var detected []string
 		for _, b := range fresh {
-			d := fmt.Sprintf("%s:%.0f%% [%d,%d %d,%d]", b.Label, b.Conf*100, b.X1, b.Y1, b.X2, b.Y2)
-			if b.Src != "" {
-				d += " (" + b.Src + ")" // which model found it (night with two models)
-			}
-			detected = append(detected, d)
+			detected = append(detected, fmt.Sprintf("%s:%.0f%% [%d,%d %d,%d]", b.Label, b.Conf*100, b.X1, b.Y1, b.X2, b.Y2))
 		}
 		log.Printf("%s: event %d confirmed by AI: %s", cam.ID, e.ID, strings.Join(detected, " "))
 	}
 	if m.OnEvent != nil {
 		m.OnEvent(*e)
+	}
+	if !s.active { // the motion ended while the AI worked – no later frame would close the event
+		m.closeEvent(s, s.lastMotion)
 	}
 }
 
@@ -427,6 +376,7 @@ func (m *EventManager) save(e *Event, jpg []byte, newThumb bool) {
 	if e.ID == 0 {
 		r, err := m.db.Exec(`INSERT INTO events(cam,start,end,labels,score,boxes,zones) VALUES(?,?,?,?,?,?,?)`,
 			e.Cam, ms(e.Start), ms(e.End), labels, e.Score, string(boxes), zones)
+		dbWriteFailed.Store(err != nil)
 		if err != nil {
 			log.Printf("db: %v", err)
 			return
@@ -436,8 +386,11 @@ func (m *EventManager) save(e *Event, jpg []byte, newThumb bool) {
 	if newThumb && jpg != nil {
 		rel := filepath.Join("events", e.Start.UTC().Format("20060102"), e.Cam+"-"+itoa(e.ID)+".jpg")
 		p := filepath.Join(store.Active(), rel)
-		os.MkdirAll(filepath.Dir(p), 0o755)
-		if err := os.WriteFile(p, jpg, 0o644); err == nil {
+		// m.mu is held: a drive that hangs must not stop the motion detection of all cameras
+		if withTimeout("thumb:"+store.Active(), 3*time.Second, func() bool {
+			os.MkdirAll(filepath.Dir(p), 0o755)
+			return os.WriteFile(p, jpg, 0o644) == nil
+		}) {
 			e.thumb = rel
 		}
 	}
@@ -624,6 +577,16 @@ func (m *EventManager) DeleteEvent(id int64) error {
 	}
 	if e.thumb != "" {
 		store.Remove(e.thumb)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.st[e.Cam]; s != nil { // still going on, or just ended: what comes next is a new event
+		if s.open != nil && s.open.ID == id {
+			s.open = nil
+		}
+		if s.lastClosed != nil && s.lastClosed.ID == id {
+			s.lastClosed = nil
+		}
 	}
 	_, err = m.db.Exec(`DELETE FROM events WHERE id=?`, id)
 	return err

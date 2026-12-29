@@ -34,6 +34,7 @@ type Camera struct {
 	// or "rtsp" (addresses given by hand, e.g. from a brand preset). onvif and rtsp always use RTSP.
 	Kind      string `json:"kind"`
 	OnvifPort int    `json:"onvif_port"` // ONVIF port (kind onvif; default 80)
+	Audio     bool   `json:"audio"`      // the camera's sound in recordings and live view – off by default (recording sound is a legal matter)
 
 	user, pass string
 }
@@ -105,18 +106,16 @@ func (c *Camera) urlFor(stream, proto string) string {
 }
 
 type Config struct {
-	Storage           string            `json:"storage"`                // recording folder (e.g. on a NAS)
-	Data              string            `json:"data"`                   // local folder (database)
-	Listen            string            `json:"listen"`                 // e.g. ":8080"
-	BlueOnyx          string            `json:"blueonyx"`               // AI server (CodeProject.AI API, e.g. Blue Onyx): http://192.168.1.10:32168 – empty = no AI
-	AINight           string            `json:"ai_night"`               // AI server with a model for the night (infrared pictures) – empty = the same as blueonyx
-	AINightBoth       bool              `json:"ai_night_both"`          // at night ask both blueonyx and ai_night and use what either finds
-	AIPackage         string            `json:"ai_package"`             // AI server with the package model (one class "package") – empty = "package" cannot be chosen
-	PackageMinConf    float64           `json:"package_min_confidence"` // package hits below this are ignored (default 0.5 – with the lie-still rule in events.go; the camera's own AI confidence does not apply)
-	SubDays           int               `json:"sub_days"`               // 24/7 sub stream
-	MainHours         int               `json:"main_hours"`             // full resolution without an event
-	EventDays         int               `json:"event_days"`             // events + full resolution around them
-	Labels            map[string]string `json:"labels"`                 // AI server label -> shown name
+	Storage           string            `json:"storage"`    // recording folder (e.g. on a NAS)
+	Data              string            `json:"data"`       // local folder (database)
+	Listen            string            `json:"listen"`     // e.g. ":8080"
+	AIMode            string            `json:"ai"`         // none, builtin or external – until another is chosen in ArgusSen (aidevice.go)
+	AIURL             string            `json:"ai_url"`     // for external
+	BlueOnyx          string            `json:"blueonyx"`   // AI server (CodeProject.AI API, e.g. Blue Onyx): http://192.168.1.10:32168 – empty = no AI
+	SubDays           int               `json:"sub_days"`   // 24/7 sub stream
+	MainHours         int               `json:"main_hours"` // full resolution without an event
+	EventDays         int               `json:"event_days"` // events + full resolution around them
+	Labels            map[string]string `json:"labels"`     // AI server label -> shown name
 	MinConf           float64           `json:"min_confidence"`
 	Motion            MotionConfig      `json:"motion"`
 	PreSec            int               `json:"pre_seconds"`  // keep full resolution this long before an event
@@ -158,7 +157,7 @@ func loadConfig(path string) (*Config, error) {
 	c := &Config{
 		Storage: "/mnt/nas", Data: "/var/lib/argus", Listen: ":8080",
 		BlueOnyx: "",
-		WebDir:   "/opt/argus/web", PackageMinConf: 0.5, SubDays: 14, MainHours: 24, EventDays: 30, MinConf: 0.5, PreSec: 10, PostSec: 20,
+		WebDir:   "/opt/argus/web", SubDays: 14, MainHours: 24, EventDays: 30, MinConf: 0.5, PreSec: 10, PostSec: 20,
 		Labels: map[string]string{"person": "person", "car": "car", "truck": "van", "bus": "van", "bicycle": "bicycle"},
 		Motion: MotionConfig{FPS: 5, Threshold: 18, MinArea: 0.003, MaxArea: 0.5, HoldSec: 8, AIInterval: 1, AIIntervalOpen: 2},
 	}

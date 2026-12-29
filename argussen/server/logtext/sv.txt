@@ -115,3 +115,21 @@ v17|det nuvarande lösenordet är fel
 97|Lagringen (%s) är tillbaka – spelar in där igen och flyttar över de lokala inspelningarna
 98|FEL: lagringen %s är inte tillgänglig (enheten svarar inte) – inspelning pausad
 99|Lokal lagring: %d filer (%.1f GB) flyttade tillbaka till lagringen%s
+100|, %.0f GB ledigt på lagringen
+101|%s/%s: ljud är påslaget, men kameran skickar inget – kontrollera att mikrofonen är påslagen
+102|%s/%s: kamerans ljud är %s – konverteras till AAC (använder lite CPU; välj AAC i kameran för att undvika det)
+103|Kamera %s: ljud påslaget av %s
+104|Kamera %s: ljud avstängt av %s
+105|%s/%s: inget spelades in med ljud – försöker utan ljud
+106|%s: AI:n får den lilla bilden, den i full upplösning kunde inte packas upp: %v
+107|%s/%s: %d avkodningsfel på 3 s – ansluter igen
+108|FEL: databasen var skadad – kopian från %s används, det som sparats senare saknas
+109|FEL: databasen är skadad – ArgusSen startar om och använder sin kopia
+110|FEL: kopian av databasen kunde inte skapas: %v
+111|%s: FEL: oväntat fel: %v
+112|FEL: ArgusSen stannade av sig själv (kod %s) och startades igen
+113|Lagring: %d tomma inspelningar borttagna
+114|AI: %s, grafikkrets %s, valt av %s
+v18|ingen bild på 20 s
+v19|kan inte spela in: enheten svarar inte
+v20|oväntat fel

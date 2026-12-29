@@ -177,10 +177,6 @@ func (r *CamRunner) preferLoop(ctx context.Context, stream string) {
 		r.protoMu.Lock()
 		ps.pending = 0
 		r.protoMu.Unlock()
-		r.procMu.Lock()
-		if c := r.procs[stream]; c != nil && c.Process != nil {
-			c.Process.Kill()
-		}
-		r.procMu.Unlock()
+		r.restart(stream, errRestart)
 	}
 }

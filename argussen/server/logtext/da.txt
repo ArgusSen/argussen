@@ -115,3 +115,21 @@ v17|den nuværende adgangskode er forkert
 97|Lageret (%s) er tilbage – optager der igen og flytter de lokale optagelser over
 98|FEJL: lageret %s er ikke tilgængeligt (drevet svarer ikke) – optagelse sat på pause
 99|Lokalt lager: %d filer (%.1f GB) flyttet tilbage til lageret%s
+100|, %.0f GB ledigt på lageret
+101|%s/%s: lyd er slået til, men kameraet sender ingen – tjek at mikrofonen er slået til i kameraet
+102|%s/%s: kameraets lyd er %s – omkodes til AAC (bruger lidt CPU; vælg AAC i kameraet for at undgå det)
+103|Kamera %s: lyd slået til af %s
+104|Kamera %s: lyd slået fra af %s
+105|%s/%s: intet blev optaget med lyd – prøver uden lyd
+106|%s: AI'en får det lille billede, det i fuld opløsning kunne ikke pakkes ud: %v
+107|%s/%s: %d afkodningsfejl på 3 s – genforbinder
+108|FEJL: databasen var beskadiget – kopien fra %s bruges, det, der er gemt senere, mangler
+109|FEJL: databasen er beskadiget – ArgusSen genstarter og bruger sin kopi
+110|FEJL: kopien af databasen kunne ikke laves: %v
+111|%s: FEJL: uventet fejl: %v
+112|FEJL: ArgusSen stoppede af sig selv (kode %s) og blev startet igen
+113|Lager: %d tomme optagelser slettet
+114|AI: %s, grafikchip %s, valgt af %s
+v18|intet billede i 20 s
+v19|kan ikke optage: drevet svarer ikke
+v20|uventet fejl

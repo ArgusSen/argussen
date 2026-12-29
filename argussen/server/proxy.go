@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -26,27 +27,16 @@ func parseNets(list []string) []netip.Prefix {
 	return out
 }
 
+// fromProxy: the request was sent by a trusted proxy.
+func fromProxy(r *http.Request) bool {
+	a, err := netip.ParseAddrPort(r.RemoteAddr)
+	return err == nil && slices.ContainsFunc(trustedProxies, func(p netip.Prefix) bool { return p.Contains(a.Addr().Unmap()) })
+}
+
 // proxiedIP: the client's address reported by a trusted proxy (the last address in X-Forwarded-For), or nil.
 func proxiedIP(r *http.Request) net.IP {
-	if len(trustedProxies) == 0 {
-		return nil
-	}
-	h, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return nil
-	}
-	a, err := netip.ParseAddr(h)
-	if err != nil {
-		return nil
-	}
-	trusted := false
-	for _, p := range trustedProxies {
-		if p.Contains(a.Unmap()) {
-			trusted = true
-		}
-	}
-	xff := r.Header.Get("X-Forwarded-For")
-	if !trusted || xff == "" {
+	xff := strings.Join(r.Header.Values("X-Forwarded-For"), ",") // some proxies add a header line instead of extending the client's
+	if xff == "" || !fromProxy(r) {
 		return nil
 	}
 	parts := strings.Split(xff, ",")

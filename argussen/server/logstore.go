@@ -88,7 +88,8 @@ func (l *logStore) add(ll LogLine) {
 		}
 		return
 	}
-	l.db.Exec(`INSERT INTO log(t,kind,obj,msg,line) VALUES(?,?,?,?,?)`, ll.Time.UnixMilli(), ll.Kind, ll.Obj, ll.Msg, ll.line)
+	_, err := l.db.Exec(`INSERT INTO log(t,kind,obj,msg,line) VALUES(?,?,?,?,?)`, ll.Time.UnixMilli(), ll.Kind, ll.Obj, ll.Msg, ll.line)
+	dbWriteFailed.Store(err != nil)
 }
 
 func (l *logStore) open(db *sql.DB) error {

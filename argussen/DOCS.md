@@ -7,16 +7,18 @@ sidebar. Everything runs locally – no cloud, no subscription.
 > ArgusSen is available in **English, German, French, Danish, Swedish, Norwegian and Dutch**.
 > By default it uses the same language as Home Assistant – see [Language](#language).
 
+> Using ArgusSen **without Home Assistant**? See the [standalone server's guide](https://github.com/ArgusSen/argussen/blob/main/argussen/standalone/README.md) for installing it; cameras, storage, AI and
+> the rest work as described here, except where it says otherwise.
+
 ## Getting started
 
 1. On the app page, turn on **Show in sidebar**, start the app and open **ArgusSen** in the sidebar. You are logged in with your Home Assistant
-   user – Home Assistant administrators are also ArgusSen administrators. Other Home Assistant users see
-   no cameras until an administrator chooses which (see [Users](#users)).
-2. Go to **Settings → Cameras → New camera**. Press **Search the network for cameras** and pick your camera
+   user – Home Assistant administrators are also ArgusSen administrators. Other Home Assistant users
+   have no access until an administrator allows it, and then see only the cameras chosen for them (see [Users](#users)).
+2. Go to **Settings → Add camera**. Press **Search the network for cameras** and pick your camera
    (or type its address), choose the camera type, fill in username and password, press **Test connection**
-   and save. Each camera has four
-   sections, each with its own Save button: Connection, Who may see it and operation, Home Assistant,
-   and Motion and AI.
+   and save. Under **Settings**, press the camera to see its tiles: Connection, Who may see it and operation, Home Assistant,
+   Motion and AI, Status and Zones.
 3. Choose where recordings are stored and for how long under **Settings → Storage**.
 
 ## Cameras
@@ -29,7 +31,7 @@ the 24/7 timeline and live view on phones). Almost all network cameras have both
 
 | Type | For | How |
 |---|---|---|
-| **Reolink** | Wired Reolink cameras | Optimised: Reolink's own protocol (bc, port 9000), HTTPS-FLV or RTSP, with automatic fallback. |
+| **Reolink** | Reolink cameras with a power supply (cable or wifi, not battery) | Optimised: Reolink's own protocol (bc, port 9000), HTTPS-FLV or RTSP, with automatic fallback. |
 | **ONVIF** | Most other brands (Hikvision, Dahua, Amcrest, Axis, Uniview, TP-Link VIGI …) | ArgusSen logs in with ONVIF and finds the main and sub stream itself. ONVIF must be switched on in the camera (often port 80, 8000 or 8080); some brands need a separate ONVIF user. |
 | **RTSP address** | Any camera with RTSP | Type the two addresses – or pick a brand preset (Hikvision, Dahua, Axis, TP-Link Tapo/VIGI, Uniview, Foscam). A path such as `/stream1` or a whole address `rtsp://…` / `rtsps://…` (e.g. from UniFi Protect). |
 
@@ -38,8 +40,8 @@ If a method fails, ArgusSen switches to the next one by itself and tries the pre
 
 ### Searching the network
 
-**Search the network for cameras** looks for cameras on the network Home Assistant is on (the /24 around its
-address): it sends an ONVIF discovery to every address and checks the RTSP port. Cameras that are already added
+**Search the network for cameras** looks for cameras on the network Home Assistant is on (the /22 around its
+address, e.g. 10.1.0.1–10.1.3.254): it sends an ONVIF discovery to every address and checks the RTSP port. Cameras that are already added
 are shown greyed out. Cameras on another network (for example a separate camera VLAN) can be found by typing
 the network, such as `192.168.20.0/24`.
 
@@ -53,11 +55,43 @@ cannot, ArgusSen says so; then choose H.264 for the camera's main stream (in the
 ArgusSen uses Apple's own video player: live is a few seconds later than in a browser, and H.265 cannot be shown
 (Apple's player plays H.265 only in another format than the one ArgusSen records) – choose SD, or use Safari.
 
-**Live delay**: the live view is a few seconds behind. It is shortest when the camera sends a key frame every second
-(the *I-frame interval* or *GOP* in the camera's stream settings – some newer Reolink models send one only every 2–4
-seconds, which makes the live view 6–10 seconds late).
+**Still pictures**: *Overview* gets a new picture of a camera about every 2 seconds while something moves and about every
+6 seconds while nothing does – every picture costs the server a little. *Live* shows real video (or a picture every 1.5–3
+seconds, if *Settings → General → Display → The Live page as video* is off).
+
+**Layouts on the Live page**: the four buttons at the top choose all the same size, or 1, 2 or 4 large cameras with the others
+small around them. Hold a camera and drop it on another, and they change places. On a big screen one or two large ones play
+in full resolution. Each device remembers its own layout and order; the order on *Overview* is not touched.
+
+**Live delay**: in ArgusSen the live view is usually less than a second behind. Home Assistant's own camera cards and Apple's
+video player get the video in another format and are a few seconds behind. There it is shortest when the camera sends a key frame
+every second (the *I-frame interval* or *GOP* in the camera's stream settings – some newer Reolink models send one only every 2–4
+seconds, which makes it 6–10 seconds late).
 
 Battery-powered cameras cannot record 24/7 and are not supported.
+
+### Sound
+
+Sound is **off** for every camera. It can be switched on per camera under *Settings → Cameras → (the camera) →
+Who may see it and operation → Sound*; ArgusSen asks first.
+
+- **Check the law before you switch it on.** Recording sound is restricted in many countries: secretly recording
+  conversations between other people is a crime e.g. in Denmark, and some countries require the consent of everyone
+  who is recorded. Tell everyone who can be heard (e.g. with a sign) and check the rules where you live.
+- The microphone must also be on in the camera (Reolink: *Record audio* in the camera's settings in the Reolink app).
+  If the camera sends no sound, ArgusSen says so in the log.
+- AAC sound (newer Reolink cameras, most others) is stored as it comes: no extra CPU. Other sound (e.g. G.711 from some
+  cameras over RTSP) is converted to AAC, which uses a little CPU – choose AAC in the camera if it can.
+- Over Reolink's own protocol (bc) only AAC comes through. Old Reolink models with another kind of sound get none
+  over bc – choose RTSP for them.
+- Sound takes about 0.7 GB more storage a day per camera for SD kept around the clock, and the same rate for the HD
+  that is kept.
+- **Switching sound off does not remove sound that is already recorded**: it stays in playback and clips until the
+  recordings are cleaned up (see *Storage*), and in protected events until you delete them.
+- ArgusSen's log shows who switched a camera's sound on or off.
+- Live view and playback start muted (browsers only allow sound after a tap) – press the speaker button. Downloaded
+  clips have the sound. The camera entity in Home Assistant (the integration) carries the sound too – and like the
+  picture, **every Home Assistant user can hear it**, also users who may not see that camera in ArgusSen (see *Users*).
 
 ## Storage
 
@@ -74,7 +108,7 @@ Choose the location under **Settings → Storage**:
   *Local disk*. A USB drive or SSD is much better for 24/7 recording than an SD card or a cheap USB stick.
 
 If the network share or USB drive stops responding (or is unplugged), ArgusSen keeps recording on Home Assistant's
-own disk and moves the recordings to the drive when it is back.
+own disk and moves the recordings to the drive when it is back. (The standalone server waits for the drive instead.)
 
 A USB drive that is unplugged and plugged in again is mounted again by the ArgusSen integration (it asks Home Assistant
 to do it). Without the integration (MQTT only), Home Assistant keeps the old, dead mount: restart the system
@@ -114,25 +148,40 @@ events. How much ArgusSen uses is measured every 10 minutes and shown on the Sto
 ### Full disk protection
 
 ArgusSen keeps free space on every storage place: on Home Assistant's own disk 10 % (at least 10 GB), so
-Home Assistant's database, updates and backups always have room; on a network share 1 % (at least 5 GB).
+Home Assistant's database, updates and backups always have room; on a network share or USB drive 1 % (at least 5 GB).
 If there is less, the oldest recordings are deleted first – HD outside events, then SD outside events, then
 recordings around events that are not protected. Recordings around protected events and the newest 10 minutes
-are never deleted. If only those are left, the Status page and the Home Assistant entity
-`binary_sensor.argussen_storage_low` show a warning.
+are never deleted. If only those are left, the Status page and the Home Assistant sensor
+*Storage almost full* (with MQTT: `binary_sensor.argussen_storage_low`) show a warning.
 
 ## AI (object detection)
 
-Set **AI object detection** in the app's configuration:
+Choose it in ArgusSen under *Settings → General → AI* (until 1.3.0 it was in the app's configuration in Home Assistant – what was chosen
+there is kept until you choose in ArgusSen). It takes effect at once.
 
-| Option | What it does |
+| Choice | What it does |
 |---|---|
-| `none` | No AI. Events come from motion (choose **Motion** under the camera's *Motion and AI*). |
-| `external` | Use your own AI server with a CodeProject.AI-compatible API, such as [Blue Onyx](https://github.com/xnorpx/blue-onyx) or CodeProject.AI. Enter the address in **External AI server**. |
-| `builtin` | Run the built-in AI (Blue Onyx) inside the app. Tested on 64-bit PCs (amd64); it is also built for Raspberry Pi (aarch64), but is slow there and not tested yet. |
+| **No AI** | Events come from motion. This is the default in the Home Assistant app (the standalone server starts with the built-in AI). |
+| **Built-in AI** | Runs inside ArgusSen. Made for 64-bit PCs. It also runs on a Raspberry Pi – see below. |
+| **My own AI server** | A server with a CodeProject.AI-compatible API, such as [Blue Onyx](https://github.com/xnorpx/blue-onyx) or CodeProject.AI, at the address you enter. |
 
-With the built-in AI, the chosen model is downloaded from Hugging Face on first start
-(`rf-detr-n` 114 MB or `rt-detrv2-s` 76 MB) and is kept out of Home Assistant backups.
-It uses the CPU – on a modern PC about 0.15 s per image, which is enough for a handful of cameras.
+The built-in AI uses `rf-detr-n`, ArgusSen's own fast version of RF-DETR nano. Measured on one modern PC: 0.11 s of CPU time per
+picture and 100 MB of memory. The model (27 MB) is downloaded on first start and is kept out of Home Assistant backups. The AI only
+works while there is motion: about one picture a second per camera.
+
+**On an Intel graphics chip**: switch on *Settings → General → AI → AI on the graphics chip* in ArgusSen, and the chip in an Intel processor (5th generation or newer) does the AI's work
+instead of the processor. Home Assistant must be able to see the chip: directly on a PC it can; in a virtual machine, the chip must be handed over to
+it (PCI passthrough). The first time, 170–230 MB are downloaded, and it takes up to 600 MB on the disk. *Status* in ArgusSen shows what the AI runs on.
+
+**More detail** (*Settings → Cameras → (camera) → Motion and AI*, off by default) is for cameras where people are far away. The AI
+normally gets the camera's small picture; with this on it gets the full-resolution one in two overlapping halves. On 697 pictures
+from real events it found 68 instead of 53 of 98 people who were small in the picture. It uses about three times as much CPU while
+something moves, and nothing extra while nothing does. If the camera sends a key frame more rarely than about every second
+(*I-frame interval*), some pictures are too old, and the small picture is used for those.
+
+**Raspberry Pi**: a Raspberry Pi 3 is too slow for the built-in AI – about 2.5 s per picture, using the whole
+processor, and slower when it gets hot (measured) – so use no AI (events from motion) or your own AI server there. A Raspberry Pi 4 or 5 is faster, but has
+not been tested yet; give it cooling.
 
 Per camera you choose which objects create events: person, car, van/truck, bicycle – and **Motion**, which
 creates an event from motion alone (also without AI). Without AI, new cameras use Motion.
@@ -200,7 +249,7 @@ The names follow Home Assistant's language. Recordings of events are in Home Ass
 (ArgusSen → camera → event).
 
 **Zones**: draw up to 3 zones and 3 areas to ignore per camera in ArgusSen under *Settings → Cameras → camera →
-5 · Zones* – tap the corners on the picture, drag a corner to move it, give the zone a name and choose which objects count
+Zones* – tap the corners on the picture, drag a corner to move it, give the zone a name and choose which objects count
 in it (none = all). An AI hit counts in a zone when its foot point (the middle of the bottom edge of its box) is inside;
 motion counts where the picture moves. Events get the names of their zones, and every zone gets
 `binary_sensor.<camera>_<zone>` (on while something is in the zone, attribute `objects`) and
@@ -221,7 +270,7 @@ Create automation* → choose it, then pick the **camera**, **what** (person, ca
 **Automations** – your own: *Settings → Automations → Create automation → Add trigger → Device*, choose the
 **camera** (not "ArgusSen", which is the app itself) and pick a trigger:
 
-- **Person detected**, **Car detected**, **Van detected**, **Bicycle detected**, **Motion detected**
+- **Person detected**, **Car detected**, **Van/truck detected**, **Bicycle detected**, **Motion detected**
 - with zones: **Person came into Driveway** (and the same for car, van/truck, bicycle and motion) for each zone
 
 Example – a notification with the picture when a person is seen at the front door (the same automation in YAML):
@@ -248,7 +297,7 @@ The action **ArgusSen: Protect event** protects an event (or removes the protect
 
 **ArgusSen on a separate server**: install the integration from HACS (custom repository
 `https://github.com/ArgusSen/argussen`, type *Integration*), then add **ArgusSen** under *Settings → Devices &
-services* with the server's address (for example `http://192.168.1.20:8080`) and an ArgusSen user.
+services* with the server's address (for example `http://192.168.1.20:8080`) and an ArgusSen administrator's login.
 
 ### MQTT (older way)
 
@@ -266,6 +315,12 @@ Assistant cannot make that a choice), but only **administrators** get in – unt
 *Home Assistant users who are not administrators may use ArgusSen* under **Settings → Users** (off by default, also
 after an update). The others see "ArgusSen is only for administrators". Each Home Assistant user who gets in gets an
 ArgusSen user the first time it opens ArgusSen, linked to the Home Assistant user (renaming it in Home Assistant is fine):
+
+> [!IMPORTANT]
+> This only controls ArgusSen itself (the sidebar). The **integration's** cameras, sensors, events and the media browser
+> follow Home Assistant's own rules: **every Home Assistant user can see all of them**, whatever is chosen here. Home
+> Assistant has no rights per camera. Do not rely on the choices below to hide a camera from other people in your
+> Home Assistant.
 
 - **Home Assistant administrators** are ArgusSen administrators and see all cameras. Admin rights are set in
   Home Assistant, not in ArgusSen.
@@ -286,10 +341,15 @@ ArgusSen is in its sidebar.
 
 ArgusSen uses one language for the user interface, the log and the names of its Home Assistant entities.
 By default it follows Home Assistant's language (or English, if ArgusSen does not have that language yet).
-An administrator can choose another language under **Settings → General → Language**.
+An administrator can choose another language under **Settings → General → Language → Language in Home Assistant and the log**.
 
-Each device can also show the user interface in its own language (**Language on this device**); by default it
+Each device can also show the user interface in its own language (**Language in the app on this device**); by default it
 uses ArgusSen's language.
+
+## Theme
+
+Each device can choose its own look under **Settings → General → Display**: *Classic* (the default) or
+*Classic – rounded* (the same colours and layout with rounded shapes). Only the look changes – everything works the same.
 
 ## Log
 
@@ -300,7 +360,7 @@ log easier for others to read.
 ## Security and privacy
 
 - **Who sees what**: see [Users](#users). Only administrators see the home mode (whether you are home),
-  the log, the status page and the settings.
+  the log, and the settings for cameras, storage and users. The status page is for everybody.
 - **The integration** talks to ArgusSen with its own token, made by the app and given to Home Assistant through
   the Supervisor; it is not shown as a user. Home Assistant's video component cannot send a login, so only video
   addresses (live, playback, recordings) accept the token in the address.
@@ -311,6 +371,11 @@ log easier for others to read.
 - **Backups**: Home Assistant backups of the app contain its database, including the cameras' usernames and
   passwords, and the MQTT login. Protect your backups (Home Assistant can encrypt them). Recordings and the AI
   model are not in the backups.
+- **The database's own copy**: ArgusSen keeps a checked copy beside its database (`argus.db.backup`), made daily and a minute after an
+  administrator changes something. If the database is found damaged at a start, the copy is used, and the damaged file is kept as
+  `argus.db.damaged-<time>`. Events and changes saved after the copy are then missing; the recordings are not affected.
+- **Check for update** (*Settings → General → About*) asks GitHub for the number of the newest version. It happens only when somebody presses the
+  button, and nothing about your system or cameras is sent.
 - **Camera connections**: Reolink's own protocol (bc) logs in without sending the password. RTSP usually uses
   digest login. Reolink's HTTPS-FLV sends the password over HTTPS without checking the camera's certificate
   (Reolink cameras use self-signed certificates), so it is the last method tried. ONVIF uses a password digest.
@@ -318,7 +383,10 @@ log easier for others to read.
   With RTSP and HTTPS-FLV the camera's address, including its password, is on the command line of the video process
   (ffmpeg) inside the app's container. Other apps cannot see it, unless an app has access to all of the machine's
   processes (e.g. system monitors such as Glances) – Reolink's own protocol (bc), tried first, does not have this.
-- **Port 8099**: closed by default. If you open it (for the ArgusSen phone app), the API can be reached directly
+- **What a camera sends** is unpacked by separate programs that run without rights (as "nobody") and without access to
+  passwords, Home Assistant's token or the recordings. If one of them stops because of a broken stream, it is started
+  again; the recording goes on in the meantime.
+- **Port 8099**: closed by default. If you open it (for example for the integration on another Home Assistant), the API can be reached directly
   on your network, with ArgusSen's own login (users need a password set under Settings → Users; at most 5
   failed attempts per address and 10 per username in 15 minutes – so somebody who can reach the port can
   lock a known username out for 15 minutes). Home Assistant's own login is only used
@@ -335,7 +403,7 @@ log easier for others to read.
 - **Day/night mode, IR lights or the doorbell sensor do not appear for a Reolink camera**: ArgusSen sets them (and
   finds out that a camera is a doorbell) through the camera's own HTTP API – the video works without it, so a camera
   can record fine and still have none of these. Check in the **Reolink app**: the camera → *Settings → Network →
-  Advanced → Port settings* → switch on **HTTPS** (or HTTP). ArgusSen asks the camera again within an hour; the
+  Advanced → Server settings* (or *Port settings*) → switch on **HTTPS** (or HTTP). ArgusSen asks the camera again within an hour; the
   entities then appear by themselves. Also check that the camera is on the same local network as Home Assistant:
   ArgusSen never sends a camera's login to an address on the internet (e.g. a camera at another house reached through
   port forwarding), so such cameras get no day/night control.

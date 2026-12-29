@@ -1,5 +1,5 @@
 name: ArgusSen
-version: "1.2.5"
+version: "1.3.0"
 slug: argussen
 description: ArgusSen – NVR for Home Assistant. Records and shows your surveillance cameras (Reolink, ONVIF, RTSP) – live, 24/7 and events with AI
 url: https://github.com/ArgusSen/argussen
@@ -18,6 +18,8 @@ panel_title: ArgusSen
 panel_admin: false
 homeassistant_api: true
 hassio_api: true
+# the graphics chip (/dev/dri), for the AI (Settings → General in ArgusSen)
+video: true
 services:
   - mqtt:want
 discovery:
@@ -38,12 +40,9 @@ ports:
 ports_description:
   8099/tcp: Direct access to the ArgusSen API (not needed for Home Assistant)
 options:
-  ai: none
-  ai_url: ""
-  ai_model: rf-detr-n
   mqtt: false
 schema:
-  ai: list(none|external|builtin)
+  # moved into ArgusSen in 1.3.0; still read, so an update keeps what was chosen
+  ai: list(none|external|builtin)?
   ai_url: str?
-  ai_model: list(rf-detr-n|rt-detrv2-s)
   mqtt: bool

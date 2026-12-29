@@ -1,5 +1,87 @@
 # Changelog
 
+## 1.3.0
+- **ArgusSen without Home Assistant**: the standalone server is here – with Docker, or installed directly on Debian 13 / Ubuntu 24.04 (a virtual
+  machine, an LXC container or a PC). The same ArgusSen with its own users, on amd64 and 64-bit ARM. See the README.
+- **About 40 % less CPU and a third of the memory**: ArgusSen now records and shows the cameras' video itself, instead of running two video
+  programs (ffmpeg) per camera. Measured with six cameras: 8.6 instead of 15.2 % of one processor core, 175 instead of 550 MB. The files are
+  the same as before, picture for picture. ffmpeg is still used for RTSP and FLV connections and for clips. A drive that hangs or is full
+  no longer interrupts the live view or the events.
+- **The app starts faster** and an open overview costs the server half as much: a camera's picture is fetched every 2 seconds
+  while something moves and about every 6 seconds otherwise. Live video is as before.
+- **Overview on a wide screen**: the latest events are beside the cameras instead of below them, so the camera pictures are larger.
+- **Easier start**: with no cameras, the overview has an *Add camera* button. The time lines can be used with the arrow keys, and the log
+  keeps the older lines you loaded. The live view stays fast after a camera has reconnected.
+- **Security**: the programs that unpack what cameras send run without rights – they cannot read passwords, tokens or recordings.
+  Guesses at a password count even when many come at the same moment. Open live views end within 20 seconds when a user is
+  logged out or loses the camera. A camera whose address is changed needs its password again. The database can only be read by ArgusSen.
+- **Fixed**: changing day/night or the IR lights was reported as failed on some Reolink cameras (RLC-820A, E1 Pro) although it worked –
+  they answer late, and with an error. ArgusSen now reads back what the camera is set to.
+- **Survives more faults**: the database is checked at every start, and a checked copy is kept beside it (daily, and a minute after a change by
+  an administrator). A damaged database – e.g. after a power cut – is replaced by its copy instead of stopping ArgusSen. If ArgusSen itself falls
+  over or stops answering, it is started again by itself. *Status* says when the database's disk is full.
+- **Fixed**: when a NAS stopped answering just as an event's picture was saved, the motion detection of all cameras and the app stood still until it
+  came back. They now go on. The change to the local fallback also takes about 7 instead of 23 seconds with six cameras, and the empty files
+  such an outage leaves behind are removed, so the playback cannot stop at them.
+- **Fixed**: an event could not be downloaded as a clip when one of its minutes was left empty or damaged by a power cut.
+- **Security**: the built-in AI and the program that makes clips also run without rights now.
+- **Fixed**: deleting an event while it was still going on lost what followed; screens left quickly could keep playing unseen.
+- **Sound** (asked for by many): each camera can record its sound and play it live – switched on per camera under
+  *Settings → Cameras → (camera) → Who may see it and operation*. **Off by default**, and ArgusSen warns before it is
+  switched on (recording sound is restricted by law in many countries). AAC sound (all newer Reolink cameras) is stored as it
+  comes, so it costs no extra CPU; other sound is converted to AAC. The player starts muted – press the speaker button.
+- **New settings page**: the cameras with their pictures and shortcuts to sound, AI and zones; storage, users, general and the log as
+  small tiles above (the log shows whether anything is wrong right now). On a phone each camera is a row that unfolds when tapped.
+- **Searching for cameras** covers the /22 around ArgusSen's address (before: only its own network), so cameras in a neighbouring network
+  or VLAN are found too. The Status page shows how each camera is fetched (e.g. *recording via bc*).
+- **Rounded look**: each device can choose *Classic – rounded* under *Settings → General → Display*. Only the look changes; *Classic* is the default.
+- **The Live page is live**: every camera as real video, as smooth as the camera sends it (often 15 pictures a second), about 0.3 s behind – instead of a
+  still picture every 1.5–3 seconds. It costs the server next to nothing. With less data to spare, switch it off for a device under
+  *Settings → General → Display*, or use the overview.
+- **Layouts on the Live page**: all the same size, or 1, 2 or 4 large ones with the others small around them – they always fill the screen, also with 16
+  cameras. Hold a camera and drop it on another, and they change places. One or two large ones play in full resolution on a big screen. The layout and
+  the order are remembered on each device; the overview keeps its own.
+- **Search the network for cameras** is now a large, coloured button when you add a camera – it was easy to miss.
+- **Fixed**: the camera search also went through Docker's own networks inside the machine. With other Docker programs beside ArgusSen it took up to
+  30 seconds and could miss cameras.
+- **What comes from each camera**: *Settings → (camera) → Status* shows both streams' codec, picture size, measured pictures and bits per second, sound,
+  since when it is online and how much of today is recorded. *Status* shows how busy the graphics chip is when the AI runs on it.
+- The standalone server's *Status* shows the memory that is really in use, as Proxmox does – before, files Linux only keeps ready were counted too.
+  It also shows ArgusSen's own use on machines with an older Docker setup (cgroup v1), as many NASes have.
+- Texts put right in all seven languages, e.g. how long recordings stay when a camera is deleted (it follows your own setting).
+- **About** under *Settings → General*: ArgusSen's version, licence and links, and whether a newer version is out. GitHub is asked for its number only when you
+  press *Check for update* (the button did nothing in a browser before).
+- **Settings as tiles**: General, Storage, Users and each camera look like the settings page itself – press a tile, and its settings appear below.
+- **Smooth fast playback**: from 4× recordings play in SD – a phone cannot decode HD that fast and stood still every few
+  seconds. At 2× and slower it is HD again, at the same time. Press *HD* to keep HD at any speed (e.g. on a fast PC).
+- **A NAS that hangs no longer piles up work**: while a storage check on a drive that does not answer is still waiting,
+  no new check is started. Before, a NAS that hung for a day or more could in the end stop ArgusSen.
+  If the old check still hangs after 10 minutes, one new is tried, so a NAS that was mounted again is found.
+- **ArgusSen's own built-in AI, with a third of the CPU use**: a small program made for ArgusSen replaces Blue Onyx, which is
+  no longer developed. `rf-detr-n` is rebuilt for it: about 65 % less CPU per picture, an answer in a third of the time and less
+  than half the memory (100 MB instead of 230), with the same finds within one or two in a hundred. The new model (27 MB) is
+  downloaded at the first start and the old one is removed. Your own AI server works as before.
+- **The AI is chosen in ArgusSen**: *Settings → General → AI* – none, built-in or your own AI server. It takes effect at once, without a restart. Until
+  you choose there, the app's configuration in Home Assistant counts as before – nothing to do after the update. Without AI, motion makes the
+  events, and the objects you had chosen come back with the AI.
+- **AI on an Intel graphics chip** – *Settings → General → AI → AI on the graphics chip*, off by default: the built-in AI runs on the chip in an Intel processor
+  (5th generation or newer), which takes about 97 % of the AI's work off the processor. Measured on a Core i3-6100: 6.5 instead of 243 ms of
+  processor time per picture. The driver is downloaded when it is switched on; if the chip cannot be used, the processor is, and *Status* says why.
+- **More detail** – a new choice per camera under *Settings → Cameras → (camera) → Motion and AI*, off by default: the AI gets the
+  full-resolution picture in two halves and finds people further away. It uses about three times the AI's CPU while something moves.
+- **The AI model `rt-detrv2-s` is gone**, and with it the option *Built-in AI model*: it used five times the CPU of `rf-detr-n` and took more
+  things for cars. If you had chosen it, `rf-detr-n` is used from now on – nothing to do.
+- **Fixed: AI confidence below 50 %** (*Settings → Cameras → (camera) → Motion and AI*) had no effect – the AI left those finds out.
+  If a camera is set lower than 50 %, it may give more events now.
+- **Fixed: events that did not end** – an event stayed open when its camera was cut off in the middle of it, or when the AI
+  answered just after the motion had stopped. It now ends with the last motion, and continues if the camera is back within 30 s.
+- Security: built with Go 1.27.5, which fixes four known weaknesses in Go's own web and JSON code.
+- **Only USB drives and other local disks are mounted again by the integration** – not a NAS share, which reconnects by
+  itself; re-mounting it while the NAS was slow or down also cut off other apps using the same share.
+- The cleanup's log line says "free on the storage" instead of "on the NAS" (also for Home Assistant's disk and USB drives).
+- Documentation: the integration's cameras and media browser can be seen by every Home Assistant user – the camera
+  choices per user only apply inside ArgusSen.
+
 ## 1.2.5
 - **USB drives**: recordings can now go to a USB drive or another local disk, not only to Home Assistant's own disk
   or a NAS. Add the drive in Home Assistant under *Settings → System → Storage → Add storage* (type *Local disk*,
@@ -161,7 +243,7 @@ restart afterwards, because the integration is updated.
   passed (never around protected events). The Status page shows how much ArgusSen uses (of the limit) and the free
   space of the whole disk.
 - **Zones**: up to 3 zones and 3 areas to ignore per camera, drawn on a picture from the camera (*Settings → Cameras →
-  camera → 5 · Zones*). Events get the zones they were in ("Person · Driveway"); areas to ignore are left out of motion
+  camera → Zones*). Events get the zones they were in ("Person · Driveway"); areas to ignore are left out of motion
   and AI (fewer false events, less CPU). In Home Assistant every zone gets a binary sensor (on while something is in it)
   and an event entity, and `argussen_event` has `zones`. The live view can show the zones (button *Zones*).
 - **Blueprint "ArgusSen – notify when something is detected"**: choose camera, objects, zone and phone – a message

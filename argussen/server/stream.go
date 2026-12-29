@@ -57,8 +57,8 @@ type streamEvent struct {
 }
 
 type camLive struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
 	Online  bool   `json:"online"`
 	Motion  bool   `json:"motion"`
 	Ringing bool   `json:"ringing"` // a doorbell's button is pressed (doorbell.go)
@@ -94,13 +94,9 @@ func (s *Server) watchForStream() {
 		if !first && home != prevHome {
 			hub.publish("home", "", map[string]bool{"home": home})
 		}
-		down := s.driveDownName()
-		// while a Home Assistant storage is down, repeat it every 2 minutes – the integration asks for a new mount each time
-		if down != "" && time.Since(downSent) >= 2*time.Minute {
-			prevDown = ""
-		}
-		if !first && (low != prevLow || down != prevDown) {
-			downSent = time.Now()
+		down, now := s.driveDownName(), time.Now()
+		if !first && (low != prevLow || driveDownDue(down, prevDown, downSent, now)) {
+			downSent = now
 			hub.publish("storage", "", map[string]any{"storage_low": low, "drive_down": down})
 		}
 		prevHome, prevLow, prevDown, first = home, low, down, false
@@ -146,13 +142,16 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	if !send("state", b) {
 		return
 	}
-	beat := time.NewTicker(20 * time.Second)
+	beat := time.NewTicker(accessCheck)
 	defer beat.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case <-beat.C:
+			if u, _ = s.userFor(r); u == nil {
+				return
+			}
 			if _, err := fmt.Fprint(w, ": keep-alive\n\n"); err != nil {
 				return
 			}
@@ -166,6 +165,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// driveDownDue: send drive_down now? When it changes, and while a storage is down every 2 minutes – the integration asks
+// for a new mount each time.
+func driveDownDue(down, prevDown string, sent, now time.Time) bool {
+	return down != prevDown || (down != "" && now.Sub(sent) >= 2*time.Minute)
 }
 
 func (s *Server) driveDownName() string {

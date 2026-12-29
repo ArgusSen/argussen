@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ type CamSettings struct {
 	PreSeconds    int      `json:"pre_seconds"`    // included in clips/kept in full resolution before the event (0–60)
 	PostSeconds   int      `json:"post_seconds"`   // … and after (0–120)
 	HomeOff       bool     `json:"home_off"`       // no events while home mode is on (indoor cameras)
+	Detail        bool     `json:"detail"`         // the AI gets the full-resolution picture in two halves (detail.go)
 	Zones         []Zone   `json:"zones"`          // up to 3 zones and 3 areas to ignore (zones.go)
 }
 
@@ -55,18 +57,8 @@ func (s *Settings) masks(cam string, bw, bh int) *camMasks {
 	return m
 }
 
-// aiObjects: the objects the AI can find (person, car, van, bicycle – and package when there is a package model).
+// aiObjects: the objects the AI can find (person, car, van, bicycle).
 func (s *Settings) aiObjects() []string {
-	out := s.labelObjects()
-	if s.cfg.AIPackage != "" {
-		out = append(out, "package")
-		sort.Strings(out)
-	}
-	return out
-}
-
-// labelObjects: the objects of the main AI server (person, car, van, bicycle).
-func (s *Settings) labelObjects() []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, v := range s.cfg.Labels {
@@ -82,15 +74,15 @@ func (s *Settings) labelObjects() []string {
 // allObjects: what can be chosen per camera – the AI objects (only when there is an AI) and "motion"
 // (an event from motion alone, also without AI).
 func (s *Settings) allObjects() []string {
-	if s.cfg.BlueOnyx == "" {
+	if s.cfg.AI() == "" {
 		return []string{"motion"}
 	}
 	return append(s.aiObjects(), "motion")
 }
 
 func (s *Settings) defaults() CamSettings {
-	objs := s.labelObjects() // "package" is never on by default – it is chosen per camera (a front door)
-	if s.cfg.BlueOnyx == "" {
+	objs := s.aiObjects()
+	if s.cfg.AI() == "" {
 		objs = []string{"motion"} // without AI: events from motion
 	}
 	return CamSettings{Sensitivity: 5, MinConfidence: int(math.Round(s.cfg.MinConf * 100)), Objects: objs,
@@ -113,19 +105,33 @@ func newSettings(db *sql.DB, cfg *Config) (*Settings, error) {
 		rows.Scan(&cam, &js)
 		cs := s.camDefaults(cam) // fields missing in the stored row get the configuration's default
 		if json.Unmarshal([]byte(js), &cs) == nil {
+			noPackage(&cs)
 			s.m[cam] = cs
 		}
 	}
 	return s, nil
 }
 
+// noPackage: "package" could be chosen until 1.3.0 – it is dropped from stored settings.
+func noPackage(cs *CamSettings) {
+	is := func(o string) bool { return o == "package" }
+	cs.Objects = slices.DeleteFunc(cs.Objects, is)
+	for i := range cs.Zones {
+		cs.Zones[i].Objects = slices.DeleteFunc(cs.Zones[i].Objects, is)
+	}
+}
+
 func (s *Settings) Get(cam string) CamSettings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if cs, ok := s.m[cam]; ok {
-		return cs
+	cs, ok := s.m[cam]
+	if !ok {
+		return s.camDefaults(cam)
 	}
-	return s.camDefaults(cam)
+	if s.cfg.AI() == "" && len(cs.Objects) > 0 {
+		cs.Objects = []string{"motion"} // the chosen objects cannot be found without AI: motion makes the events meanwhile
+	}
+	return cs
 }
 
 func (s *Settings) camDefaults(cam string) CamSettings {
@@ -152,7 +158,7 @@ func (s *Settings) Set(cam string, cs CamSettings) error {
 	if cs.MinConfidence < 30 || cs.MinConfidence > 95 {
 		return fmt.Errorf("AI confidence must be 30–95 %%")
 	}
-	valid := map[string]bool{"motion": true, "package": true} // AI objects stay valid, also while the AI is switched off
+	valid := map[string]bool{"motion": true} // AI objects stay valid, also while the AI is switched off
 	for _, o := range s.aiObjects() {
 		valid[o] = true
 	}
@@ -204,10 +210,6 @@ func (s *Settings) labels(cs CamSettings) map[string]string {
 	}
 	return out
 }
-
-// NightAI: whether the night model (ai_night) is used for infrared pictures – it can be switched off in the app,
-// since a big night model uses much CPU while there is motion (then the day model is used day and night).
-func (s *Settings) NightAI() bool { return s.cfg.AINight != "" && s.GetKV("ai_night") != "off" }
 
 // Home mode: set by Home Assistant (the phone at home/away) and stored so it survives a restart.
 func (s *Settings) initMode() {

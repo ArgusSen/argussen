@@ -5,7 +5,7 @@ package main
 //    container, where multicast does not reach the network) and to the multicast group. Cameras answer with their
 //    ONVIF address, model and name.
 // 2. A quick port check (RTSP 554, Reolink 9000) finds cameras that do not answer ONVIF.
-// Only the network ArgusSen's machine is on is searched (a /24 around its own address), unless another range is given.
+// Only the /22 around the machine's own address is searched, unless another range is given.
 
 import (
 	"context"
@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,9 @@ type foundCam struct {
 	RTSP      bool   `json:"rtsp"`       // port 554 open
 	Added     string `json:"added"`      // the name of the camera, if it is already in ArgusSen
 }
+
+// dockerIface: Docker's own networks inside the machine, one per compose project ("br-" and 12 hex digits) – no cameras there.
+var dockerIface = regexp.MustCompile(`^(docker|hassio|veth|br-[0-9a-f]{12}$)`)
 
 // localNetworks: the IPv4 networks of the machine (as Home Assistant app: the host's, asked via the Supervisor).
 func localNetworks(ingress bool) []netip.Prefix {
@@ -55,7 +59,7 @@ func localNetworks(ingress bool) []netip.Prefix {
 	}
 	ifs, _ := net.Interfaces()
 	for _, i := range ifs {
-		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 || strings.HasPrefix(i.Name, "docker") || strings.HasPrefix(i.Name, "hassio") || strings.HasPrefix(i.Name, "veth") {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 || dockerIface.MatchString(i.Name) {
 			continue
 		}
 		addrs, _ := i.Addrs()
@@ -103,18 +107,20 @@ func supervisorNetworks() ([]string, error) {
 	return out, nil
 }
 
-// narrowNet: a network bigger than /22 (e.g. a /16) is narrowed to the /22 around the machine's own address – the
-// cameras are often in a neighbouring /24 (10.0.0.x for the machine, 10.0.1.x for the cameras).
-func narrowNet(p netip.Prefix) netip.Prefix {
-	if p.Bits() < 22 {
-		p, _ = p.Addr().Prefix(22)
+// defaultNets: the /22 around each of the machine's own addresses, whatever the size of its network – the cameras are
+// often in a neighbouring /24 or VLAN (10.1.0.x for the machine, 10.1.2.x for the cameras).
+func defaultNets(own []netip.Prefix) []netip.Prefix {
+	var out []netip.Prefix
+	for _, p := range own {
+		if n, err := p.Addr().Prefix(22); err == nil && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
 	}
-	return p
+	return out
 }
 
 // searchRange: the addresses to search – at most a /22 (1024 addresses).
 func searchRange(p netip.Prefix) []netip.Addr {
-	p = narrowNet(p)
 	if p.Bits() < 22 {
 		return nil
 	}
@@ -298,7 +304,11 @@ func discoverCameras(ctx context.Context, nets []netip.Prefix) ([]foundCam, erro
 	var ports map[string]map[int]bool
 	var wg sync.WaitGroup
 	wg.Add(2)
-	go func() { defer wg.Done(); wsd = wsDiscover(ctx, addrs, 4*time.Second) }()
+	go func() {
+		defer wg.Done()
+		// long enough for both rounds of probes (2 ms per address) and the last answers
+		wsd = wsDiscover(ctx, addrs, max(4*time.Second, 2500*time.Millisecond+time.Duration(len(addrs))*4*time.Millisecond))
+	}()
 	go func() { defer wg.Done(); ports = openPorts(ctx, addrs, []int{554, 9000}) }()
 	wg.Wait()
 	byHost := map[string]*foundCam{}
@@ -376,7 +386,7 @@ func (s *Server) discoverCams(w http.ResponseWriter, r *http.Request) {
 		}
 		nets = []netip.Prefix{p}
 	} else {
-		nets = localNetworks(s.cfg.Ingress)
+		nets = defaultNets(localNetworks(s.cfg.Ingress))
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
@@ -387,7 +397,7 @@ func (s *Server) discoverCams(w http.ResponseWriter, r *http.Request) {
 	}
 	var searched []string
 	for _, n := range nets {
-		searched = append(searched, narrowNet(n).Masked().String())
+		searched = append(searched, n.Masked().String())
 	}
 	writeJSON(w, map[string]any{"cameras": found, "searched": searched})
 }

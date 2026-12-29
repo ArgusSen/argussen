@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -88,7 +90,7 @@ func tokenHash(t string) string {
 type Auth struct {
 	db *sql.DB
 	mu sync.Mutex
-	// failed logins per IP ("ip:…") and per username ("user:…")
+	// failed logins per IP ("ip:…") and per username ("user:…"), and the locked addresses that have been logged ("told:…")
 	fails map[string][]time.Time
 	// OnAccess is called after every recorded access (for Home Assistant)
 	OnAccess func(Access)
@@ -192,32 +194,72 @@ func (a *Auth) recentFails(key string, now time.Time) int {
 	return len(recent)
 }
 
-// Login: at most 5 failed attempts per IP and 10 per username within 15 minutes.
-func (a *Auth) Login(ip, name, pw, device string) (string, *User, error) {
-	a.mu.Lock()
-	now := time.Now()
-	userKey := "user:" + strings.ToLower(strings.TrimSpace(name))
-	locked := a.recentFails("ip:"+ip, now) >= 5 || a.recentFails(userKey, now) >= 10
-	a.mu.Unlock()
-	if locked {
-		return "", nil, errLocked
+// attempt counts one try to give a password: at most 5 failed ones per address and 10 per username ("" = not counted)
+// within 15 minutes. It counts before the password is checked, so many tries at the same moment do not slip through;
+// call ok when it was right.
+func (a *Auth) attempt(ip, name string) (ok func(), err error) {
+	if v, err := netip.ParseAddr(ip); err == nil && v.Is6() && !v.Is4In6() { // one IPv6 connection owns 2^64 addresses
+		p, _ := v.Prefix(64)
+		ip = p.String()
 	}
+	keys := map[string]int{"ip:" + ip: 5}
+	if name != "" {
+		keys["user:"+strings.ToLower(strings.TrimSpace(name))] = 10
+	}
+	now := time.Now()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k, most := range keys {
+		if a.recentFails(k, now) >= most {
+			return nil, errLocked
+		}
+	}
+	for k := range keys {
+		a.fails[k] = append(a.fails[k], now)
+	}
+	return func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		for k := range keys {
+			if i := slices.Index(a.fails[k], now); i >= 0 {
+				a.fails[k] = slices.Delete(a.fails[k], i, i+1)
+			}
+		}
+	}, nil
+}
+
+// firstLocked: true once per address and 15 minutes – somebody who keeps trying must not fill the log and the database.
+func (a *Auth) firstLocked(ip string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now, k := time.Now(), "told:"+ip
+	if a.recentFails(k, now) > 0 {
+		return false
+	}
+	a.fails[k] = []time.Time{now}
+	return true
+}
+
+// Login gives a new token for the right username and password (see attempt).
+func (a *Auth) Login(ip, name, pw, device string) (string, *User, error) {
+	right, err := a.attempt(ip, name)
+	if err != nil {
+		return "", nil, err
+	}
+	now := time.Now()
 	var stored string
 	row := a.db.QueryRow(`SELECT id,name,admin,cams,pw FROM users WHERE name=?`, name)
 	var u User
 	var admin int
 	var cams string
-	err := row.Scan(&u.ID, &u.Name, &admin, &cams, &stored)
+	err = row.Scan(&u.ID, &u.Name, &admin, &cams, &stored)
 	if err != nil || !strings.HasPrefix(stored, "pbkdf2$") {
 		stored = dummyHash() // unknown user, or a Home Assistant user (no password): same work, always refused
 	}
 	if ok := checkPassword(stored, pw); err != nil || !ok || stored == dummyHash() {
-		a.mu.Lock()
-		a.fails["ip:"+ip] = append(a.fails["ip:"+ip], now)
-		a.fails[userKey] = append(a.fails[userKey], now)
-		a.mu.Unlock()
 		return "", nil, errors.New("wrong username or password")
 	}
+	right()
 	u.Admin = admin == 1
 	if cams != "" {
 		u.Cams = strings.Split(cams, ",")

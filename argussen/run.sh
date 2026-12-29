@@ -11,23 +11,10 @@ log_error() { bashio::log.error "$@"; }
 # shellcheck source=models.sh
 . /opt/argus/models.sh
 
-AI=$(bashio::config 'ai')
-AI_URL=""
-case "${AI}" in
-  external)
-    AI_URL=$(bashio::config 'ai_url')
-    [ -n "${AI_URL}" ] || bashio::log.warning "AI 'external' is selected, but ai_url is empty – running without AI"
-    ;;
-  builtin)
-    if [ ! -x /opt/argus/ai/blue_onyx ]; then
-      bashio::log.warning "Built-in AI is not available for this machine (${BUILD_ARCH:-$(uname -m)}) yet – running without AI"
-    else
-      if start_builtin_ai "$(bashio::config 'ai_model')" /data/models; then
-        AI_URL="http://127.0.0.1:32168"
-      fi
-    fi
-    ;;
-esac
+# The AI is chosen in ArgusSen (Settings → General) since 1.3.0. What was chosen here before is used until then.
+AI=none AI_URL=""
+if bashio::config.has_value 'ai'; then AI=$(bashio::config 'ai'); fi
+if bashio::config.has_value 'ai_url'; then AI_URL=$(bashio::config 'ai_url'); fi
 
 # The Home Assistant integration (custom_components/argussen) is how ArgusSen's cameras, sensors and events come to
 # Home Assistant. It is installed and kept up to date here – unless it was installed another way (e.g. HACS): then it
@@ -93,11 +80,13 @@ else
   bashio::config.true 'mqtt' && bashio::log.info "No MQTT broker – MQTT entities are not sent"
 fi
 
-jq -n --arg storage "${STORAGE}" --arg ai "${AI_URL}" --argjson mqtt "${MQTT}" \
+jq -n --arg storage "${STORAGE}" --arg ai "${AI}" --arg ai_url "${AI_URL}" --argjson mqtt "${MQTT}" \
   '{storage:$storage, data:"/data", fallback_storage:"/data/local", listen:":8099", web_dir:"/opt/argus/web",
-    blueonyx:$ai, ingress:true,
+    ai:$ai, ai_url:$ai_url, ingress:true,
     mqtt:$mqtt, cameras:[]}' \
   > /data/argus.json
+chmod 600 /data/argus.json # the MQTT password
 
-bashio::log.info "Starting ArgusSen (AI: ${AI})"
-exec /usr/bin/argus -config /data/argus.json
+[ ! -x /opt/argus/ai/argussen-ai ] || run_builtin_ai /data &
+bashio::log.info "Starting ArgusSen"
+run_server /usr/bin/argus -config /data/argus.json

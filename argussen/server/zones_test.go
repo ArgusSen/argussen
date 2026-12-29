@@ -84,7 +84,7 @@ func TestMotionIgnore(t *testing.T) {
 		md.ignore = func() []bool { return ignore }
 		frame := make([]byte, w*h)
 		for i := 0; i < 4; i++ {
-			md.Feed(frame)
+			md.Feed(frame, time.Now())
 		}
 		lit := make([]byte, w*h)
 		for y := 64; y < 80; y++ { // the bottom right corner changes
@@ -94,7 +94,7 @@ func TestMotionIgnore(t *testing.T) {
 		}
 		moving := false
 		for i := 0; i < 3; i++ {
-			moving = md.Feed(lit)
+			moving = md.Feed(lit, time.Now())
 		}
 		return moving
 	}

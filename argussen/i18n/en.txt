@@ -70,7 +70,7 @@
 68|Play
 69|The recording is no longer stored
 70|The event and the recording around it will not be deleted.
-71|Protection removed – deleted after 30 days as usual.
+71|Protection removed – deleted when it expires, as usual.
 72|Download video
 73|Downloading … the file goes to Downloads (see the notification).
 74|Could not start the download.
@@ -81,7 +81,7 @@
 79|Status
 80|up
 81|The storage (network drive or USB drive) is not available – recording is paused.
-82|The NAS is not responding – recording to the local disk ({gb} GB free). Recordings are moved to the NAS when it is back.
+82|The storage is not responding – recording to the local disk ({gb} GB free). Recordings are moved when it is back.
 83|Storage
 84|Home
 85|Away
@@ -107,11 +107,9 @@
 105|Settings
 106|Users
 107|Create users, camera access, passwords
-108|Add and edit cameras, motion and AI
 109|Where recordings are stored
 110|General
-111|Display, my account, app version
-112|Everything ArgusSen has done
+111|Display, my account, about ArgusSen
 113|Save and restart ArgusSen
 114|Network drive {n}
 115|in use
@@ -132,7 +130,7 @@
 130|Show boxes in live view
 131|Draws AI detections on top of the live video
 132|The two new passwords do not match
-133|Password changed. Other phones have been logged out.
+133|Password changed. Other devices have been logged out.
 134|Current password
 135|New password (at least 8 characters)
 136|New password again
@@ -141,7 +139,7 @@
 139|You are logged in through Home Assistant.
 140|Change password
 141|Log out
-142|App
+142|About
 143|Version
 144|Check for update
 145|Add user
@@ -149,12 +147,11 @@
 147|All cameras
 148|No cameras
 149|Also cameras added later
-150|New user
 151|Unchanged
 152|Username
 153|Password (at least 8 characters)
 154|New password (empty = unchanged)
-155|The user's phones are logged out when the password changes
+155|The user's devices are logged out when the password changes
 156|This is you – your own admin rights cannot be removed.
 157|Admin
 158|Can edit cameras, users and settings
@@ -173,18 +170,14 @@
 171|Saved.
 172|Camera
 173|The camera does not exist
-174|1 · Connection
-175|2 · Who may see it and operation
 176|Active
 177|may be switched off
 178|only those who see all
-179|3 · Home Assistant
-180|4 · Motion and AI
 181|Sensitivity {n}
 182|no events
 183|The camera is not running
 184|Delete the camera {name}?
-185|The recordings stay until they expire (14/30 days).
+185|The recordings stay until they expire (see Storage).
 186|Delete camera
 187|New camera
 188|Connection
@@ -321,8 +314,8 @@
 319|Keep recordings
 320|New Home Assistant users see all cameras
 321|ONVIF must be switched on in the camera, often under Network or Integration.
-322|Only needed to log in from the ArgusSen phone app – in Home Assistant the user is already logged in.
-323|Only wired cameras can record 24/7 – battery cameras are not supported.
+322|Only needed to log in outside Home Assistant (e.g. the integration on another Home Assistant) – in Home Assistant the user is already logged in.
+323|Battery cameras cannot record 24/7 and are not supported. Cameras with a power supply work, also on wifi.
 324|Otherwise they see no cameras until you choose some here. Home Assistant administrators always see all.
 325|RTSP must be switched on in the camera (often port 554).
 326|Searched: {nets}. If your cameras are on another network (for example a separate camera network/VLAN), type it here – Home Assistant must be able to reach it:
@@ -347,7 +340,7 @@
 345|Welcome to ArgusSen. Create the first administrator – it can add cameras, users and change all settings.
 346|Repeat the password
 347|The recordings folder
-348|The recordings are stored in the folder that is mapped to /recordings (docker-compose.yml) – for example a NAS share mounted on the machine.
+348|The recordings are stored in this folder. It is changed outside ArgusSen: in docker-compose.yml (/recordings) or in /etc/argussen.env – for example to a NAS share mounted on the machine.
 349|No limit
 350|ArgusSen uses {used} of {max}.
 351|ArgusSen uses {used}.
@@ -355,16 +348,11 @@
 353|Limit in GB
 354|Empty = no limit. When the recordings take more, the oldest are deleted first – never those around protected events.
 355|ArgusSen uses
-356|Change order
-357|Move the cameras up or down, and press Save.
-358|Move up
-359|Move down
 360|Done
 361|Drag the cameras into place
 362|Edit
 363|Zone
 364|Zones
-365|5 · Zones
 366|No zones
 367|{z} zones, {i} areas to ignore
 368|Add a zone or an area to ignore below. Zones give events their name (e.g. "Person · Driveway"); areas to ignore are left out of motion and AI.
@@ -450,11 +438,6 @@ s65|a zone name can be at most 30 characters
 401|Mouse: scroll on the video to zoom · scroll on the line to jump 1 minute
 402|Mouse: scroll on the video to zoom · scroll on the line to jump 10 seconds
 403|Tap to open · hold to move
-404|Camera order
-405|You use your own order of the cameras.
-406|Use the default order
-407|Hold a camera in the overview and drag it to put the cameras in your own order (only for you).
-408|This is the default order – for everybody who has not moved the cameras in their own overview.
 409|Click to open · hold to move
 410|Coloured = recorded · orange = event · click the line to seek
 411|Orange = the event · {f} s before and {e} s after are included · click to seek
@@ -481,8 +464,6 @@ s67|give the position a name (at most 30 characters)
 s68|the camera cannot turn
 s69|unknown PTZ command
 430|Package
-431|AI model for the night
-432|A bigger model for infrared pictures: finds more people in the dark, but uses much more CPU while there is motion. Off = the day model is used day and night.
 433|Measuring how much space ArgusSen uses …
 434|Coloured = recorded · orange = event · click or drag on the line to seek
 435|Coloured = recorded · orange = event · tap or drag on the line to seek
@@ -497,3 +478,82 @@ s70|ArgusSen is only for administrators – an administrator can give access und
 443|Off: they only see "ArgusSen is only for administrators" in the sidebar.
 444|Give Home Assistant users who are not administrators access to ArgusSen?
 445|Local disk {n}
+446|Theme
+447|Classic
+456|Sound
+457|The camera's microphone in recordings and live view. Off by default – the microphone must also be switched on in the camera.
+458|Recording sound is restricted by law in many countries: secretly recording conversations between other people is a crime e.g. in Denmark, and some countries require the consent of everyone who is recorded. Tell everyone who can be heard (e.g. with a sign) and check the rules where you live.
+459|Sound takes about 0.7 GB more storage a day for each stream that is kept (SD and HD).
+460|Switch the sound on for this camera?
+461|Turn the sound on
+462|Turn the sound off
+463|sound
+464|with sound
+465|sound on, but the camera sends none
+466|More detail
+467|Finds people further away – about three times the CPU while something moves
+468|Administrator
+469|Check where the recordings are stored and how long they are kept – the default is fine to start with.
+470|Next: find your cameras
+471|Choose a camera, type its username and password and press Test connection. When it works, create it – then you see it live. Go back to add the next one.
+472|Searched: {nets}. If your cameras are on another network (for example a separate camera network/VLAN), type it here – ArgusSen must be able to reach it:
+473|Classic – rounded
+474|{p} % used
+475|On
+476|Off
+477|Everything
+478|Runs without errors
+479|Events, settings and logins cannot be saved – the disk with ArgusSen's database is probably full.
+480|Database
+481|The AI runs on the graphics chip: {name}
+482|The AI should use the graphics chip, but runs on the processor: {why}
+483|AI on the graphics chip
+484|An Intel graphics chip (5th generation or newer) does the AI's work, and the processor is almost free of it. The first time, 170–230 MB are downloaded; it takes up to 600 MB on the disk.
+485|The graphics chip is being made ready – this can take some minutes. Until then the AI runs on the processor.
+486|No Intel graphics chip was found that ArgusSen can use. In Docker, a container or a virtual machine, it must first be given access to the chip – see the guide.
+487|No AI – events come from motion
+488|Built-in AI
+489|My own AI server
+490|The AI server's address
+491|Blue Onyx, CodeProject.AI or another server with the same API, e.g. http://192.168.1.10:32168
+492|Finds people, cars, vans and bicycles. The first time, the model is downloaded (27 MB).
+493|The AI is starting …
+494|The AI is running
+497|Display
+498|Camera images
+499|Access for its users
+500|Location
+501|Codec
+502|Resolution
+503|Pictures per second (measured)
+504|Bitrate received
+505|Online since
+506|Recorded today
+507|Fetched with
+508|Full resolution (HD)
+509|Low resolution (SD)
+510|the camera sends none
+511|measuring …
+513|The Live page as video
+514|Off = a still picture every 1.5–3 seconds, which uses less data
+515|All the same size
+516|1 large
+517|2 large
+518|4 large
+519|Hold to move
+520|A free, open-source video recorder for your own cameras.
+521|The app on this phone
+522|License
+524|What's new
+525|Documentation
+526|Report a problem
+527|Source code
+528|Licenses of included software
+529|An independent project, not affiliated with Reolink or Home Assistant.
+s71|the first administrator can only be created from ArgusSen's own page, opened with the server's IP address or local name
+s72|no picture for 20 s
+s73|cannot record: the drive does not answer
+s74|the camera has a new address – fill in its password again
+s75|unexpected fault
+s76|the address must be like http://192.168.1.10:32168
+s77|no answer from GitHub
