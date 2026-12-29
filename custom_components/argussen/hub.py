@@ -82,7 +82,7 @@ class ArgusSenHub:
         self._reload_later = None
         self.home: bool | None = None
         self.storage_low = False
-        self._drive_reloaded = 0.0  # when this integration last asked Supervisor to mount the storage again
+        self._drive_reloaded = float("-inf")  # when this integration last asked Supervisor to mount the storage again
         self.connected = False
         self._was_connected = False
         self._seen: dict[int, set[str]] = {}  # objects already reported per event (event entities/bus)

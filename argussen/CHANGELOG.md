@@ -48,6 +48,7 @@
   since when it is online and how much of today is recorded. *Status* shows how busy the graphics chip is when the AI runs on it.
 - The standalone server's *Status* shows the memory that is really in use, as Proxmox does – before, files Linux only keeps ready were counted too.
   It also shows ArgusSen's own use on machines with an older Docker setup (cgroup v1), as many NASes have.
+- **Fixed**: a USB drive that failed within the first 100 seconds after the machine started was only mounted again on the next try, 2 minutes later.
 - Texts put right in all seven languages, e.g. how long recordings stay when a camera is deleted (it follows your own setting).
 - **About** under *Settings → General*: ArgusSen's version, licence and links, and whether a newer version is out. GitHub is asked for its number only when you
   press *Check for update* (the button did nothing in a browser before).
